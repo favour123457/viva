@@ -3,16 +3,16 @@
 //  2. fetches the conversation from ElevenLabs; if it's still processing → { status: 'pending' }
 //  3. checks the conversation really belongs to this attempt (agent, user and attempt_id must match)
 //  4. canonical transcript + SHA-256 fingerprint (see _shared/transcript.ts)
-//  5. Claude grades it against the teacher's marking guide → accuracy / depth / clarity, feedback
-//  6. adds review flags (Claude's integrity notes + failed ElevenLabs post-call checks) — never auto-fails
+//  5. the LLM grades it against the teacher's marking guide → accuracy / depth / clarity, feedback
+//  6. adds review flags (the grader's integrity notes + failed ElevenLabs post-call checks) — never auto-fails
 //  7. saves everything with the service role
 //
-// Secrets: ELEVENLABS_API_KEY, ELEVENLABS_AGENT_ID, ANTHROPIC_API_KEY
+// Secrets: ELEVENLABS_API_KEY, ELEVENLABS_AGENT_ID, NVIDIA_API_KEY (see _shared/llm.ts)
 // TODO(solana): Phase 3 — after saving, call record_result on the Viva program and store onchain_tx
 import { withSupabase } from 'npm:@supabase/server@1';
 import { z } from 'npm:zod@4';
 
-import { askJson } from '../_shared/claude.ts';
+import { askJson } from '../_shared/llm.ts';
 import { fail, json, requireEnv } from '../_shared/http.ts';
 import { toTurns, transcriptHash, type Turn } from '../_shared/transcript.ts';
 
@@ -144,12 +144,11 @@ export default {
       const grade = await askJson({
         system: SYSTEM,
         schema: Grade,
-        effort: 'high',
         user: [
           `Viva: ${viva.title}. Pass mark: ${viva.pass_mark}%.`,
           `Topics: ${(viva.topics ?? []).join(', ')}`,
           `<marking_guide>${JSON.stringify(viva.marking_guide ?? [])}</marking_guide>`,
-          `<course_material>${(viva.source_markdown || viva.material || '').slice(0, 150_000)}</course_material>`,
+          `<course_material>${(viva.source_markdown || viva.material || '').slice(0, 40_000)}</course_material>`,
           `<transcript>\n${fmtTranscript(turns) || '(no speech recorded)'}\n</transcript>`,
           `The student spoke about ${studentWords} words in total.`,
         ].join('\n\n'),

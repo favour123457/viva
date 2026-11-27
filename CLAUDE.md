@@ -64,10 +64,12 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - `package.json` scripts must stay `expo start --android` (prebuild rewrites them to `expo run:*`; we have no Android SDK).
 
 ## Decisions & gotchas (Phase 2)
-- **Grading = Claude** (`claude-opus-5-5` via `npm:@anthropic-ai/sdk` `beta.messages.parse` + `betaZodOutputFormat`,
-  server-side refusal fallback `fallbacks: 'default'`), helper in `supabase/functions/_shared/claude.ts`.
-  ElevenLabs analysis prompts are agent-wide (can't see a per-viva rubric), so they're used only as extra review
-  checks: failed evaluation criteria → review flags.
+- **LLM = NVIDIA hosted API** (user has no Anthropic budget). `supabase/functions/_shared/llm.ts`: OpenAI-compatible
+  `POST https://integrate.api.nvidia.com/v1/chat/completions`, streamed SSE, default model
+  `nvidia/nemotron-3-ultra-550b-a55b` (`LLM_MODEL`), `reasoning_effort` medium (`LLM_REASONING_EFFORT`). No documented
+  JSON-schema mode → schema in prompt (`z.toJSONSchema`), zod validation, one corrective retry. ElevenLabs analysis
+  prompts are agent-wide (can't see a per-viva rubric), so they're only extra review checks.
+- Server secrets live in git-ignored `supabase/functions/.env` → `npx supabase secrets set --env-file supabase/functions/.env`.
 - `crawl-material`: Firecrawl v2 `/scrape` (markdown, onlyMainContent, max 5 URLs, 2 at a time) → Claude makes
   topics + marking guide + `material` (≤10k-char examiner brief); full text in `vivas.source_markdown`. Vivas
   start `published=false`; the teacher publishes from the app (RLS teacher update).

@@ -32,7 +32,7 @@ ElevenLabs runs these checks on every finished call. `grade-viva` reads the resu
 | `followups_used_student_words` | Success if most follow-up questions quoted or paraphrased something the student had just said. Failure if follow-ups were generic or unrelated to the student's answers. |
 | `answers_sound_spontaneous` | Success if the student's answers sound like natural speech (pauses, self-corrections, own phrasing). Failure if several answers sound read aloud word-for-word, e.g. long, perfectly formed textbook sentences right after unusually long silences. Unknown if the student said very little. |
 
-The marking itself is done by Claude in `grade-viva` against each viva's own marking guide, because the
+The marking itself is done by the NVIDIA-hosted LLM in `grade-viva` against each viva's own marking guide, because the
 ElevenLabs analysis prompts are the same for every conversation and can't see a per-viva rubric.
 
 ---

@@ -1,17 +1,17 @@
 // crawl-material: a teacher gives links (web pages or PDF links) for a viva.
 //  1. Firecrawl turns each link into clean markdown (ads, menus, footers removed; PDFs parsed)
-//  2. Claude reads that markdown and writes: topics, a marking guide, and a short examiner brief
+//  2. the LLM (NVIDIA Nemotron) reads that markdown and writes: topics, a marking guide, and a short examiner brief
 //  3. the viva row is created/updated (unpublished: the teacher reviews, then publishes from the app)
 //
-// Secrets: FIRECRAWL_API_KEY, ANTHROPIC_API_KEY
+// Secrets: FIRECRAWL_API_KEY, NVIDIA_API_KEY (see _shared/llm.ts)
 import { withSupabase } from 'npm:@supabase/server@1';
 import { z } from 'npm:zod@4';
 
-import { askJson } from '../_shared/claude.ts';
+import { askJson } from '../_shared/llm.ts';
 import { fail, json, requireEnv } from '../_shared/http.ts';
 
 const MAX_URLS = 5;
-const MAX_SOURCE_CHARS = 150_000; // total markdown sent to Claude (~40k tokens)
+const MAX_SOURCE_CHARS = 100_000; // total markdown sent to the LLM (~25k tokens)
 const MAX_BRIEF_CHARS = 10_000; // the examiner brief goes into the voice agent's prompt
 
 type Source = { url: string; ok: boolean; title?: string; chars?: number; truncated?: boolean; error?: string };
@@ -119,14 +119,13 @@ export default {
       combined += block.slice(0, room);
     }
 
-    // --- 2. Claude writes topics + marking guide + examiner brief ---
+    // --- 2. the LLM writes topics + marking guide + examiner brief ---
     let guide: z.infer<typeof Guide>;
     try {
       guide = await askJson({
         system: SYSTEM,
         user: `Viva title: ${title}\n\n<course_material>${combined}\n</course_material>`,
         schema: Guide,
-        effort: 'medium',
       });
     } catch (e) {
       console.error('guide generation failed', e);
