@@ -63,6 +63,23 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - Dev-mode Metro bundles routes lazily, so use `npx expo export --platform android` to check that everything compiles.
 - `package.json` scripts must stay `expo start --android` (prebuild rewrites them to `expo run:*`; we have no Android SDK).
 
+## Decisions & gotchas (Phase 2)
+- **Grading = Claude** (`claude-opus-5-5` via `npm:@anthropic-ai/sdk` `beta.messages.parse` + `betaZodOutputFormat`,
+  server-side refusal fallback `fallbacks: 'default'`), helper in `supabase/functions/_shared/claude.ts`.
+  ElevenLabs analysis prompts are agent-wide (can't see a per-viva rubric), so they're used only as extra review
+  checks: failed evaluation criteria → review flags.
+- `crawl-material`: Firecrawl v2 `/scrape` (markdown, onlyMainContent, max 5 URLs, 2 at a time) → Claude makes
+  topics + marking guide + `material` (≤10k-char examiner brief); full text in `vivas.source_markdown`. Vivas
+  start `published=false`; the teacher publishes from the app (RLS teacher update).
+- `grade-viva`: idempotent and polled by the result screen. Claims via status `submitted→grading` (3-min stale
+  claim), returns `{status:'pending'}` until ElevenLabs conversation is `done`, verifies agent_id/user_id/
+  dynamic_variables.attempt_id, score = 0.5·accuracy + 0.3·depth + 0.2·clarity.
+- **Transcript hash** (`_shared/transcript.ts`): turns `{role,t,text}`, keys sorted at every level, no whitespace,
+  SHA-256 hex. Verify page (Phase 3) must use the identical canonicalization; matches plain `sha256sum`.
+- `phase2.sql` trigger stops teachers editing transcript/hash/conversation via their override policy.
+- Teacher identity for now: email+password (`TeacherGate`, `signInTeacher`); `ensureStudent` signs a non-anonymous
+  user out first so a teacher never takes an exam on a shared demo phone.
+
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
 1. ElevenLabs voice exam: RN SDK + expo-dev-client, `start-viva` edge function (private agent,
@@ -70,7 +87,7 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
    anti-cheat signals (answer latency, AppState backgrounding, silence→fluent pattern), EAS dev build. ✅ code (awaiting phone test)
 2. Firecrawl + grading: `crawl-material` (markdown → topics + marking guide), `grade-viva`
    (ElevenLabs transcript → score/breakdown/feedback, SHA-256 canonical transcript, review flag),
-   wire TeacherCreate / VivaResult / TeacherClass.
+   wire TeacherCreate / VivaResult / TeacherClass. ✅ code (awaiting phone test)
 3. Solana: Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
    USDC escrow PDA, record_result by grader key only, claim_reward once if passed). Devnet deploy,
    grade-viva → record_result, Mobile Wallet Adapter (connect on Welcome, sign claim on Result),

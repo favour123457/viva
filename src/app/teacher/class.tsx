@@ -1,13 +1,113 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
+import { TeacherGate } from '@/components/TeacherGate';
 import { Avatar, Button, Card, Header, Row, Screen, Txt } from '@/components/ui';
 import { classResults } from '@/data/mock';
+import { hasSupabase } from '@/lib/supabase';
+import { loadTeacherClass, useLoader, type ClassAttempt } from '@/lib/vivaData';
 import { colors } from '@/theme';
 
 const toneColor = { ok: colors.success, warn: colors.gold, bad: colors.danger } as const;
 
 export default function TeacherClass() {
+  if (!hasSupabase) return <MockTeacherClass />;
+  return (
+    <Screen>
+      <Header title="My class" subtitle="Live results" />
+      <TeacherGate>
+        <LiveClass />
+      </TeacherGate>
+    </Screen>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+function describe(a: ClassAttempt): { text: string; tone: keyof typeof toneColor } {
+  if (a.status === 'in_progress') return { text: 'Taking it now', tone: 'warn' };
+  if (a.status === 'submitted' || a.status === 'grading') return { text: 'Being marked', tone: 'warn' };
+  if (a.status === 'needs_review' || a.score == null) return { text: 'Needs your review', tone: 'warn' };
+  const base = a.passed ? 'Passed' : 'Not yet';
+  return { text: a.needsReview ? `${base} · review flagged` : base, tone: a.needsReview ? 'warn' : a.passed ? 'ok' : 'bad' };
+}
+
+function LiveClass() {
+  const { data, error, loading, reload } = useLoader(loadTeacherClass, true);
+
+  if (loading && !data) return <ActivityIndicator color={colors.primarySoft} style={{ marginTop: 32 }} />;
+  if (error) return <Txt color={colors.danger}>{error}</Txt>;
+  if (!data) return <Txt color={colors.textSoft}>You don’t have a class yet.</Txt>;
+
+  const graded = data.attempts.filter((a) => a.score != null);
+  const avg = graded.length ? Math.round(graded.reduce((n, a) => n + (a.score ?? 0), 0) / graded.length) : null;
+  const passed = graded.filter((a) => a.passed).length;
+  const flagged = data.attempts.filter((a) => a.needsReview).length;
+
+  // TODO: transcript + audio replay screen, with score override
+  const open = (a: ClassAttempt) =>
+    Alert.alert(
+      a.studentName,
+      [
+        a.score != null ? `Score: ${a.score}%` : 'Not scored yet',
+        a.feedback ? `\nFeedback: ${a.feedback}` : '',
+        a.reviewReasons.length ? `\nWhy it was flagged:\n• ${a.reviewReasons.join('\n• ')}` : '\nNo review flags.',
+      ].join(''),
+    );
+
+  return (
+    <View style={{ gap: 16 }}>
+      <Txt size={13} color={colors.textSoft}>{data.className}{data.vivaTitle ? ` · ${data.vivaTitle}` : ''}</Txt>
+      <View style={styles.grid}>
+        <Stat value={`${data.attempts.length} / ${data.members}`} label="Taken" />
+        <Stat value={avg != null ? `${avg}%` : '—'} label="Class average" />
+        <Stat value={String(passed)} label="Passed" color={colors.success} />
+        <Stat value={String(flagged)} label="Flagged for review" color={flagged ? colors.gold : colors.text} />
+      </View>
+
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt weight="bold">Results</Txt>
+        <Pressable accessibilityRole="button" onPress={reload}>
+          <Txt size={13} weight="semibold" color={colors.primarySoft}>{loading ? 'Refreshing…' : 'Refresh'}</Txt>
+        </Pressable>
+      </Row>
+      {data.attempts.length === 0 ? (
+        <Txt size={14} color={colors.textSoft}>No one has taken the viva yet.</Txt>
+      ) : (
+        <Card style={{ paddingVertical: 4, gap: 0 }}>
+          {data.attempts.map((a, i) => {
+            const d = describe(a);
+            return (
+              <Pressable
+                key={a.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${a.studentName}, ${d.text}`}
+                onPress={() => open(a)}>
+                <Row gap={10} style={{ height: 58, borderBottomWidth: i < data.attempts.length - 1 ? 1 : 0, borderBottomColor: colors.divider }}>
+                  <Avatar initials={initials(a.studentName)} size={34} />
+                  <View style={{ flex: 1 }}>
+                    <Txt size={14} weight="semibold">{a.studentName}</Txt>
+                    <Txt size={12} color={toneColor[d.tone]}>{d.text}</Txt>
+                  </View>
+                  <Txt weight="extrabold">{a.score ?? '—'}</Txt>
+                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                </Row>
+              </Pressable>
+            );
+          })}
+        </Card>
+      )}
+    </View>
+  );
+}
+
+function MockTeacherClass() {
   // TODO(solana): mint VIVA points from school treasury to the top 3 wallets
   const reward = () => Alert.alert('Points sent', 'Tunde, Chioma and Ada received 100 points each.');
 

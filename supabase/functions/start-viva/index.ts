@@ -37,6 +37,7 @@ export default {
       .from('vivas')
       .select('id, class_id, title, minutes, question_count, topics, material')
       .in('class_id', classIds)
+      .eq('published', true)
       .order('created_at', { ascending: false })
       .limit(1);
     if (requestedVivaId) q = q.eq('id', requestedVivaId);

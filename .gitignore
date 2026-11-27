@@ -44,3 +44,6 @@ example
 
 # env (secrets)
 .env
+
+# Deno lockfiles from local typechecks
+deno.lock

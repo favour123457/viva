@@ -1,15 +1,134 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { Orb } from '@/components/Orb';
 import { Button, Card, Header, ProgressBar, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { lastResult as r } from '@/data/mock';
-import { explorerUrl } from '@/lib/solana';
+import { explorerUrl, shortAddress } from '@/lib/solana';
+import { useAttemptResult, type GradeResult } from '@/lib/vivaData';
 import { colors, fonts } from '@/theme';
 
 export default function VivaResult() {
+  const { attempt } = useLocalSearchParams<{ attempt?: string }>();
+  const live = useAttemptResult(attempt);
+
+  // no .env or no attempt → the original mock result (demo never breaks)
+  if (!live.enabled) return <MockResult />;
+
+  if (live.loading || (!live.result && !live.error)) {
+    return (
+      <Screen scroll={false} style={{ gap: 18, justifyContent: 'center', alignItems: 'center' }}>
+        <Orb size={100} rings pulse />
+        <Txt size={20} weight="bold">Marking your answers…</Txt>
+        <Txt size={14} color={colors.textSoft} style={{ textAlign: 'center', lineHeight: 21, maxWidth: 300 }}>
+          The AI grader is reading your transcript against the teacher’s marking guide. This usually takes under a minute.
+        </Txt>
+      </Screen>
+    );
+  }
+
+  if (!live.result) {
+    return (
+      <Screen scroll={false} style={{ gap: 16, justifyContent: 'center' }}>
+        <Txt size={20} weight="bold" style={{ textAlign: 'center' }}>Your result isn’t ready yet</Txt>
+        <Txt size={14} color={colors.textSoft} style={{ textAlign: 'center', lineHeight: 21 }}>
+          Your viva was saved. {live.error ? `(${live.error}) ` : ''}Check back from the home screen in a few minutes.
+        </Txt>
+        <Button title="Back to home" onPress={() => router.replace('/student/home')} />
+      </Screen>
+    );
+  }
+
+  return <RealResult res={live.result} />;
+}
+
+function RealResult({ res }: { res: GradeResult }) {
+  const underReview = res.status === 'needs_review' || res.score == null;
+  const breakdown = res.breakdown
+    ? [
+        { label: 'Accuracy', value: res.breakdown.accuracy },
+        { label: 'Depth', value: res.breakdown.depth },
+        { label: 'Clarity', value: res.breakdown.clarity },
+      ]
+    : [];
+  const reward = res.passed && res.reward_usdc ? Number(res.reward_usdc) : 0;
+
+  return (
+    <Screen>
+      <Header title="Viva complete" subtitle={res.title ?? ''} onBack={() => router.replace('/student/home')} />
+
+      {underReview ? (
+        <Card style={{ gap: 6 }}>
+          <Txt weight="bold">Your teacher will review this viva</Txt>
+          <Txt size={14} color={colors.textSoft} style={{ lineHeight: 21 }}>
+            We couldn’t mark it automatically. Your teacher will look at it and confirm your result.
+          </Txt>
+        </Card>
+      ) : (
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+          <ScoreRing value={res.score ?? 0} passed={!!res.passed} />
+          <View style={{ flex: 1, gap: 10 }}>
+            {breakdown.map((b) => (
+              <View key={b.label} style={{ gap: 4 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Txt size={13}>{b.label}</Txt>
+                  <Txt size={13} color={colors.muted}>{b.value}</Txt>
+                </Row>
+                <ProgressBar value={b.value} height={6} />
+              </View>
+            ))}
+          </View>
+        </Card>
+      )}
+
+      {res.feedback ? (
+        <Card style={{ gap: 6 }}>
+          <SectionLabel>Examiner feedback</SectionLabel>
+          <Txt size={14} color="#DCD4E8" style={{ lineHeight: 21 }}>{res.feedback}</Txt>
+        </Card>
+      ) : null}
+
+      {reward > 0 ? (
+        <Card tone="gold" style={{ gap: 2, padding: 12 }}>
+          <Txt size={20} weight="extrabold" color={colors.gold}>+{reward} USDC</Txt>
+          <Txt size={12} color="#D9C9A3">From the reward pool · claim it on Solana</Txt>
+        </Card>
+      ) : null}
+
+      {res.transcript_hash ? (
+        <Card tone={res.onchain_tx ? 'success' : undefined} style={{ gap: 8 }}>
+          <Row gap={8}>
+            <Ionicons name="finger-print-outline" size={18} color={res.onchain_tx ? colors.success : colors.primarySoft} />
+            <Txt weight="bold" color={res.onchain_tx ? colors.success : colors.text}>
+              {res.onchain_tx ? 'Recorded on Solana' : 'Transcript fingerprint'}
+            </Txt>
+          </Row>
+          <KV k="SHA-256" v={shortAddress(res.transcript_hash)} />
+          {res.onchain_tx ? (
+            <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(explorerUrl(res.onchain_tx!, 'tx'))}>
+              <Txt size={13} weight="semibold" color={colors.success}>View on Solana Explorer →</Txt>
+            </Pressable>
+          ) : (
+            <Txt size={12} color={colors.muted}>Any change to the transcript would change this fingerprint.</Txt>
+          )}
+        </Card>
+      ) : null}
+
+      <Row gap={10}>
+        <Button title="Back to home" variant="outline" style={{ flex: 1 }} onPress={() => router.replace('/student/home')} />
+        {/* TODO(solana): call claim_reward instruction on the Viva program */}
+        {reward > 0 ? (
+          <Button title={`Claim ${reward} USDC`} style={{ flex: 1 }} onPress={() => router.push('/student/wallet')} />
+        ) : null}
+      </Row>
+    </Screen>
+  );
+}
+
+function MockResult() {
   return (
     <Screen>
       <Header title="Viva complete" subtitle={r.vivaTitle} onBack={() => router.replace('/student/home')} />

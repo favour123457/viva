@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import { callFunction } from '@/lib/api';
+import { hasSupabase, supabase } from '@/lib/supabase';
+
+// ---------- student: result of one attempt ----------
+
+export type GradeResult = {
+  status: string;
+  score: number | null;
+  passed: boolean | null;
+  breakdown: { accuracy: number; depth: number; clarity: number; topics?: { topic: string; score: number }[] } | null;
+  feedback: string | null;
+  transcript_hash: string | null;
+  title?: string;
+  reward_usdc?: number | null;
+  onchain_tx?: string | null;
+};
+
+const POLL_MS = 4000;
+const MAX_POLLS = 45; // ~3 minutes: ElevenLabs needs a little time to finish processing the call
+const MAX_ERRORS = 3;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Asks grade-viva until the attempt is graded. grade-viva does the work on the first call that finds the
+ * conversation ready; later calls just return the saved result.
+ */
+export function useAttemptResult(attemptId?: string) {
+  const enabled = hasSupabase && !!attemptId;
+  const [result, setResult] = useState<GradeResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(enabled);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    (async () => {
+      let errors = 0;
+      for (let i = 0; i < MAX_POLLS && !cancelled; i++) {
+        try {
+          const r = await callFunction<GradeResult>('grade-viva', { attempt_id: attemptId });
+          if (r.status !== 'pending' && r.status !== 'grading') {
+            if (!cancelled) setResult(r);
+            break;
+          }
+        } catch (e) {
+          if (++errors >= MAX_ERRORS) {
+            if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+            break;
+          }
+        }
+        await wait(POLL_MS);
+      }
+      if (!cancelled) setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, attemptId]);
+
+  return { enabled, loading, result, error };
+}
+
+// ---------- teacher: class overview ----------
+
+export type ClassAttempt = {
+  id: string;
+  studentName: string;
+  status: string;
+  score: number | null;
+  passed: boolean | null;
+  needsReview: boolean;
+  reviewReasons: string[];
+  feedback: string | null;
+};
+
+export type TeacherClassData = {
+  className: string;
+  vivaTitle: string | null;
+  members: number;
+  rewardUsdc: number;
+  attempts: ClassAttempt[];
+};
+
+type AttemptRow = {
+  id: string;
+  student_id: string;
+  status: string;
+  score: number | null;
+  passed: boolean | null;
+  needs_review: boolean;
+  review_reasons: string[] | null;
+  feedback: string | null;
+  profiles: { full_name: string } | null;
+};
+
+export async function loadTeacherClass(): Promise<TeacherClassData | null> {
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) return null;
+
+  const { data: classes, error: cErr } = await supabase
+    .from('classes')
+    .select('id, name')
+    .eq('teacher_id', userData.user.id)
+    .order('created_at')
+    .limit(1);
+  if (cErr) throw new Error(cErr.message);
+  const cls = classes?.[0];
+  if (!cls) return null;
+
+  const [{ count }, { data: vivas }] = await Promise.all([
+    supabase.from('class_members').select('student_id', { count: 'exact', head: true }).eq('class_id', cls.id),
+    supabase
+      .from('vivas')
+      .select('id, title, reward_usdc')
+      .eq('class_id', cls.id)
+      .eq('published', true)
+      .order('created_at', { ascending: false })
+      .limit(1),
+  ]);
+  const viva = vivas?.[0];
+
+  let attempts: ClassAttempt[] = [];
+  if (viva) {
+    const { data, error } = await supabase
+      .from('viva_attempts')
+      .select('id, student_id, status, score, passed, needs_review, review_reasons, feedback, profiles(full_name)')
+      .eq('viva_id', viva.id)
+      .neq('status', 'abandoned')
+      .order('created_at', { ascending: false })
+      .returns<AttemptRow[]>();
+    if (error) throw new Error(error.message);
+    // newest attempt per student
+    const seen = new Set<string>();
+    attempts = (data ?? [])
+      .filter((a) => (seen.has(a.student_id) ? false : (seen.add(a.student_id), true)))
+      .map((a) => ({
+        id: a.id,
+        studentName: a.profiles?.full_name ?? 'Student',
+        status: a.status,
+        score: a.score,
+        passed: a.passed,
+        needsReview: a.needs_review,
+        reviewReasons: a.review_reasons ?? [],
+        feedback: a.feedback,
+      }));
+  }
+
+  return {
+    className: cls.name,
+    vivaTitle: viva?.title ?? null,
+    members: count ?? 0,
+    rewardUsdc: Number(viva?.reward_usdc ?? 0),
+    attempts,
+  };
+}
+
+/** Load-on-mount helper with a reload function. */
+export function useLoader<T>(load: () => Promise<T>, enabled: boolean) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(enabled);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await load());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [load]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (enabled) void reload();
+  }, [enabled, reload]);
+  return { data, error, loading, reload };
+}
