@@ -1,15 +1,25 @@
+import { ConversationProvider } from '@elevenlabs/react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Orb } from '@/components/Orb';
-import { Card, IconButton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
+import { Button, Card, IconButton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
 import { formatClock, useVivaSession } from '@/lib/useVivaSession';
 import { colors } from '@/theme';
 
-export default function VivaLive() {
+// The ElevenLabs hooks need this provider above them.
+export default function VivaLiveScreen() {
+  return (
+    <ConversationProvider>
+      <VivaLive />
+    </ConversationProvider>
+  );
+}
+
+function VivaLive() {
   const s = useVivaSession({ seconds: nextViva.minutes * 60 });
 
   useEffect(() => {
@@ -17,11 +27,32 @@ export default function VivaLive() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const finish = () => {
-    s.end();
-    // TODO(backend): call Supabase function `grade-viva` → writes result on Solana, then show it
-    router.replace('/viva/result');
-  };
+  // Ended by the student, the examiner or the timer → show the result.
+  // TODO(backend): Phase 2 — result screen polls the attempt until `grade-viva` has graded it
+  useEffect(() => {
+    if (s.status === 'ended' && !s.error) {
+      router.replace(s.attemptId ? { pathname: '/viva/result', params: { attempt: s.attemptId } } : '/viva/result');
+    }
+  }, [s.status, s.error, s.attemptId]);
+
+  const finish = () => s.end();
+
+  if (s.error) {
+    return (
+      <Screen scroll={false} style={{ gap: 18, justifyContent: 'center' }}>
+        <View style={{ alignItems: 'center', gap: 12 }}>
+          <Orb size={88} />
+          <Txt size={20} weight="bold" style={{ textAlign: 'center' }}>The viva couldn’t continue</Txt>
+          <Txt size={15} color={colors.textSoft} style={{ textAlign: 'center', lineHeight: 22 }}>{s.error}</Txt>
+        </View>
+        {s.micDenied ? (
+          <Button title="Open settings" icon="settings-outline" height={52} onPress={() => Linking.openSettings()} />
+        ) : null}
+        {s.attemptId ? null : <Button title="Try again" icon="refresh" height={52} onPress={s.start} />}
+        <Button title="Back" variant="outline" height={52} onPress={() => router.back()} />
+      </Screen>
+    );
+  }
 
   const statusText =
     s.status === 'connecting' ? 'Connecting to examiner…' : s.isSpeaking ? 'Examiner is speaking…' : 'Examiner is listening…';
@@ -31,7 +62,7 @@ export default function VivaLive() {
       <Row>
         <IconButton icon="close" label="Leave viva" onPress={() => router.back()} />
         <View style={{ flex: 1 }}>
-          <Txt size={16} weight="bold">Biology 201 · Viva</Txt>
+          <Txt size={16} weight="bold" numberOfLines={1}>{s.title ?? nextViva.title}</Txt>
           <Txt size={13} color={colors.muted}>Question {s.question} of {s.totalQuestions}</Txt>
         </View>
         <View style={styles.clock}>

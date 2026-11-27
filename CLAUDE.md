@@ -42,11 +42,30 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - Scores/results are written **only server-side** (service role in Edge Functions), never from the phone.
 - Anti-cheat signals only set `needs_review`. Never auto-fail a student.
 
+## Decisions & gotchas (Phase 1)
+- **Identity for now:** Supabase anonymous sign-in + `join_class('DEMO01', name)` RPC (`src/lib/api.ts`).
+  Phase 3 swaps this for Solana wallet sign-in.
+- **ElevenLabs on RN = WebRTC + conversation token only** (signed URLs throw). `start-viva` fetches the token
+  server-side from `GET /v1/convai/conversation/token?agent_id=` and returns `dynamic_variables` that fill
+  `{{…}}` in `agent/examiner-prompt.md`. `<ConversationProvider>` wraps `src/app/viva/live.tsx`.
+- `@livekit/react-native-expo-plugin` is pinned to **~1.1.0**: 1.2+ needs `@livekit/react-native` 3.x, but
+  `@elevenlabs/react-native` 1.3 needs 2.x.
+- Edge Functions use `npm:@supabase/server@1` `withSupabase({ auth: 'user' })` (`ctx.userClaims.id`,
+  `ctx.supabaseAdmin`). Shared code is in `supabase/functions/_shared/`. Typecheck them with
+  `cd supabase/functions && npx -y deno@2 check --node-modules-dir=none */index.ts` (excluded from root tsc/eslint).
+- Anti-cheat: the app collects raw signals (VAD-based answer latency, AppState backgrounding). `finish-viva`
+  sanitizes them and applies rules in `_shared/review.ts` → `needs_review` + `review_reasons`. Phase 2 should
+  cross-check latency against ElevenLabs transcript timestamps (server truth).
+- Question progress: the examiner says "Question two: …" and the hook parses it.
+- Attempt status: in_progress → submitted (finish-viva) → graded (Phase 2) | abandoned | overridden.
+- Dev-mode Metro bundles routes lazily, so use `npx expo export --platform android` to check that everything compiles.
+- `package.json` scripts must stay `expo start --android` (prebuild rewrites them to `expo run:*`; we have no Android SDK).
+
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
 1. ElevenLabs voice exam: RN SDK + expo-dev-client, `start-viva` edge function (private agent,
    dynamic variables), `agent/examiner-prompt.md`, real `useVivaSession`, mic permission,
-   anti-cheat signals (answer latency, AppState backgrounding, silence→fluent pattern), EAS dev build.
+   anti-cheat signals (answer latency, AppState backgrounding, silence→fluent pattern), EAS dev build. ✅ code (awaiting phone test)
 2. Firecrawl + grading: `crawl-material` (markdown → topics + marking guide), `grade-viva`
    (ElevenLabs transcript → score/breakdown/feedback, SHA-256 canonical transcript, review flag),
    wire TeacherCreate / VivaResult / TeacherClass.
