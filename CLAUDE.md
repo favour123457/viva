@@ -48,6 +48,7 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - **ElevenLabs on RN = WebRTC + conversation token only** (signed URLs throw). `start-viva` fetches the token
   server-side from `GET /v1/convai/conversation/token?agent_id=` and returns `dynamic_variables` that fill
   `{{…}}` in `agent/examiner-prompt.md`. `<ConversationProvider>` wraps `src/app/viva/live.tsx`.
+- `@livekit/react-native-webrtc` is pinned EXACTLY to **144.1.2** (and `@livekit/react-native` to 2.12.0): 144.2.0 renamed the Java package to `livekit.org.webrtc` and breaks the Android build of LiveKit RN 2.x. Do not upgrade either without checking that.
 - `@livekit/react-native-expo-plugin` is pinned to **~1.1.0**: 1.2+ needs `@livekit/react-native` 3.x, but
   `@elevenlabs/react-native` 1.3 needs 2.x.
 - Edge Functions use `npm:@supabase/server@1` `withSupabase({ auth: 'user' })` (`ctx.userClaims.id`,
