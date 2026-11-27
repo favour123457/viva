@@ -4,6 +4,9 @@ Paste the sections below into your agent at https://elevenlabs.io/app/agents.
 Words in `{{double_braces}}` are **dynamic variables**: the `start-viva` Edge Function fills them in
 for each student, so every viva uses that teacher's material and that student's name.
 
+> **Copy only the text inside the ``` fences**, not the fences themselves or the notes around them.
+> The agent speaks the first message word for word.
+
 ## Agent settings checklist
 
 | Where (agent page) | Setting |
