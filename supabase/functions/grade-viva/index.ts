@@ -6,15 +6,22 @@
 //  5. the LLM grades it against the teacher's marking guide → accuracy / depth / clarity, feedback
 //  6. adds review flags (the grader's integrity notes + failed ElevenLabs post-call checks) — never auto-fails
 //  7. saves everything with the service role
+//  8. records score + transcript hash on Solana (record_result, grader key) in the background → onchain_tx.
+//     If that fails, a later call retries it (after RECORD_RETRY_MS, so a running background write isn't doubled).
 //
-// Secrets: ELEVENLABS_API_KEY, ELEVENLABS_AGENT_ID, NVIDIA_API_KEY (see _shared/llm.ts)
-// TODO(solana): Phase 3 — after saving, call record_result on the Viva program and store onchain_tx
+// Secrets: ELEVENLABS_API_KEY, ELEVENLABS_AGENT_ID, NVIDIA_API_KEY (see _shared/llm.ts),
+//          GRADER_SOLANA_KEYPAIR, VIVA_SCHOOL (see _shared/solana.ts)
 import { withSupabase } from 'npm:@supabase/server@1';
 import { z } from 'npm:zod@4';
 
 import { askJson } from '../_shared/llm.ts';
 import { fail, json, requireEnv } from '../_shared/http.ts';
+import { recordResult, solanaConfigured } from '../_shared/solana.ts';
 import { toTurns, transcriptHash, type Turn } from '../_shared/transcript.ts';
+
+// Supabase's runtime lets work continue after the response is sent
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+const RECORD_RETRY_MS = 45_000;
 
 const STALE_CLAIM_MS = 3 * 60_000; // a crashed grader's claim expires after 3 minutes
 
@@ -84,7 +91,32 @@ export default {
       reward_usdc: viva?.reward_usdc,
       onchain_tx: attempt.onchain_tx,
     });
-    if (['graded', 'needs_review', 'overridden'].includes(attempt.status)) return json(result());
+    // --- 8. put a graded result on Solana (skips quietly if Solana isn't set up or the viva isn't on-chain) ---
+    const recordOnChain = async () => {
+      if (!solanaConfigured() || attempt.onchain_tx || !attempt.transcript_hash || attempt.score == null) return;
+      try {
+        const { data: profile } = await db.from('profiles').select('wallet').eq('id', attempt.student_id).single();
+        const out = await recordResult({
+          vivaId: viva.id,
+          attemptId,
+          student: profile?.wallet ?? null,
+          score: Number(attempt.score),
+          transcriptHashHex: attempt.transcript_hash,
+        });
+        if (!out.ok) return console.warn('record_result skipped:', out.reason);
+        const onchain = out.signature ?? `result:${out.result}`;
+        await db.from('viva_attempts').update({ onchain_tx: onchain }).eq('id', attemptId);
+        attempt.onchain_tx = onchain;
+      } catch (e) {
+        console.error('record_result failed', e instanceof Error ? e.message : e);
+      }
+    };
+
+    if (['graded', 'needs_review', 'overridden'].includes(attempt.status)) {
+      const gradedAgo = Date.now() - new Date(attempt.graded_at ?? 0).getTime();
+      if (!attempt.onchain_tx && gradedAgo > RECORD_RETRY_MS) await recordOnChain();
+      return json(result());
+    }
     if (attempt.status === 'in_progress') return json({ status: 'pending', reason: 'exam still running' });
     if (!attempt.conversation_id) return fail('No conversation was recorded for this attempt', 409);
 
@@ -203,6 +235,8 @@ export default {
       if (error) throw new Error(error.message);
 
       Object.assign(attempt, { status: 'graded', score, passed, breakdown, feedback: grade.feedback, transcript_hash: hash });
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(recordOnChain());
+      else await recordOnChain();
       return json(result());
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

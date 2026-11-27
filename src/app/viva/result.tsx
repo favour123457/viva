@@ -7,7 +7,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Orb } from '@/components/Orb';
 import { Button, Card, Header, ProgressBar, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { lastResult as r } from '@/data/mock';
-import { explorerUrl, shortAddress } from '@/lib/solana';
+import { explorerUrl, onchainLink, shortAddress } from '@/lib/solana';
 import { useAttemptResult, type GradeResult } from '@/lib/vivaData';
 import { colors, fonts } from '@/theme';
 
@@ -108,7 +108,7 @@ function RealResult({ res }: { res: GradeResult }) {
           </Row>
           <KV k="SHA-256" v={shortAddress(res.transcript_hash)} />
           {res.onchain_tx ? (
-            <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(explorerUrl(res.onchain_tx!, 'tx'))}>
+            <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(onchainLink(res.onchain_tx!))}>
               <Txt size={13} weight="semibold" color={colors.success}>View on Solana Explorer →</Txt>
             </Pressable>
           ) : (

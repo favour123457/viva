@@ -20,6 +20,7 @@ export type GradeResult = {
 const POLL_MS = 4000;
 const MAX_POLLS = 45; // ~3 minutes: ElevenLabs needs a little time to finish processing the call
 const MAX_ERRORS = 3;
+const CHAIN_POLLS = 15; // after the score arrives, keep asking ~1 min for the Solana record (written in the background)
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -37,11 +38,17 @@ export function useAttemptResult(attemptId?: string) {
     let cancelled = false;
     (async () => {
       let errors = 0;
-      for (let i = 0; i < MAX_POLLS && !cancelled; i++) {
+      let chainPolls = 0;
+      for (let i = 0; i < MAX_POLLS + CHAIN_POLLS && !cancelled; i++) {
         try {
           const r = await callFunction<GradeResult>('grade-viva', { attempt_id: attemptId });
           if (r.status !== 'pending' && r.status !== 'grading') {
-            if (!cancelled) setResult(r);
+            if (!cancelled) {
+              setResult(r);
+              setLoading(false); // show the score now; the Solana link fills in when it lands
+            }
+            if (r.onchain_tx || ++chainPolls > CHAIN_POLLS) break;
+          } else if (i >= MAX_POLLS) {
             break;
           }
         } catch (e) {

@@ -27,3 +27,7 @@ export function explorerUrl(addressOrTx?: string, kind: 'address' | 'tx' = 'addr
 }
 
 export const shortAddress = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+
+/** grade-viva stores a tx signature, or `result:<address>` when it only knows the Result account. */
+export const onchainLink = (onchain: string) =>
+  onchain.startsWith('result:') ? explorerUrl(onchain.slice(7), 'address') : explorerUrl(onchain, 'tx');

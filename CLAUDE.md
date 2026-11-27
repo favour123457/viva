@@ -82,6 +82,25 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - Teacher identity for now: email+password (`TeacherGate`, `signInTeacher`); `ensureStudent` signs a non-anonymous
   user out first so a teacher never takes an exam on a shared demo phone.
 
+## Decisions & gotchas (Phase 3)
+- **Program** `program/` (Anchor 0.32.1, crate `viva`), devnet id `7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz`,
+  upgrade authority = CLI wallet. Program keypair backed up at `~/.config/solana/viva-program-keypair.json`.
+  PDAs: config `["config"]`, school `["school", authority]`, teacher `["teacher", school, wallet]`,
+  viva `["viva", school, uuid16]`, result `["result", viva, attempt_uuid16]`, claim `["claim", viva, student]`
+  (one claim per student even with retakes). Pass/fail is decided on-chain from `viva.pass_mark`.
+  Escrow pool = the Viva PDA's associated token account (`fund_viva`).
+- Build: `cd program && anchor build` (~7 min on this laptop). Deploy: `solana program deploy target/deploy/viva.so
+  --program-id target/deploy/viva-keypair.json` (CLI RPC = Helius devnet). No local validator (too little RAM):
+  tests run against devnet: `ANCHOR_PROVIDER_URL=<rpc> ANCHOR_WALLET=~/.config/solana/id.json npx ts-mocha -p
+  ./tsconfig.json -t 1000000 --exit tests/viva.ts`. Use `.accountsPartial()` in TS when passing resolvable accounts.
+- Grader key: `~/.config/solana/viva-grader.json` → secret `GRADER_SOLANA_KEYPAIR`. `VIVA_SCHOOL` secret = demo
+  School PDA. `program/scripts/setup-devnet.ts <viva uuid> <pass_mark> <reward> [pool]` puts a Supabase viva
+  on-chain (idempotent; test-USDC mint saved in `scripts/devnet-state.json`).
+- `grade-viva` → `_shared/solana.ts` hand-builds `record_result` (discriminator from the IDL; update it if the
+  instruction changes), runs it via `EdgeRuntime.waitUntil` after saving, retries on later calls after 45 s.
+  `onchain_tx` = signature, or `result:<address>`. Vivas not on-chain are skipped quietly (still graded).
+- Students without a linked wallet get `student = default pubkey` on-chain (hash verifiable, reward unclaimable).
+
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
 1. ElevenLabs voice exam: RN SDK + expo-dev-client, `start-viva` edge function (private agent,
@@ -90,7 +109,7 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 2. Firecrawl + grading: `crawl-material` (markdown → topics + marking guide), `grade-viva`
    (ElevenLabs transcript → score/breakdown/feedback, SHA-256 canonical transcript, review flag),
    wire TeacherCreate / VivaResult / TeacherClass. ✅ code (awaiting phone test)
-3. Solana: Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
+3. Solana (3a program+tests ✅, 3b grade-viva→record_result ✅): Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
    USDC escrow PDA, record_result by grader key only, claim_reward once if passed). Devnet deploy,
    grade-viva → record_result, Mobile Wallet Adapter (connect on Welcome, sign claim on Result),
    Token-2022 soulbound badge, VIVA SPL points, Verify screen recomputes hash.
