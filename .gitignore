@@ -47,3 +47,6 @@ example
 
 # Deno lockfiles from local typechecks
 deno.lock
+
+# local key notes — never commit
+for claude/
