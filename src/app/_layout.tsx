@@ -21,7 +21,7 @@ const theme = {
 };
 
 export default function RootLayout() {
-  const [loaded] = useFonts({
+  const [loaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
@@ -29,11 +29,14 @@ export default function RootLayout() {
     PlusJakartaSans_800ExtraBold,
   });
 
+  // If the fonts fail to load, carry on with the system font rather than staying blank forever.
+  const ready = loaded || fontError != null;
   useEffect(() => {
-    if (loaded) SplashScreen.hideAsync();
-  }, [loaded]);
+    if (fontError) console.warn('Font loading failed, using system font', fontError);
+    if (ready) SplashScreen.hideAsync();
+  }, [ready, fontError]);
 
-  if (!loaded) return null;
+  if (!ready) return null;
 
   return (
     <ThemeProvider value={theme}>
