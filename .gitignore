@@ -50,3 +50,4 @@ deno.lock
 
 # local key notes — never commit
 for claude/
+supabase/.temp/
