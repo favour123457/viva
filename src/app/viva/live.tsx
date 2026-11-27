@@ -1,21 +1,26 @@
-import { ConversationProvider } from '@elevenlabs/react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { Fragment, useEffect, type ComponentType, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Orb } from '@/components/Orb';
 import { Button, Card, IconButton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
-import { formatClock, useVivaSession } from '@/lib/useVivaSession';
+import { formatClock, isMockSession, mockReason, useVivaSession } from '@/lib/useVivaSession';
 import { colors } from '@/theme';
 
-// The ElevenLabs hooks need this provider above them.
+// The ElevenLabs hooks need this provider above them. Loaded lazily: importing the SDK
+// crashes if the WebRTC native module is missing (Expo Go), so mock mode never touches it.
+const Provider: ComponentType<{ children: ReactNode }> = isMockSession
+  ? Fragment
+  : // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('@elevenlabs/react-native').ConversationProvider;
+
 export default function VivaLiveScreen() {
   return (
-    <ConversationProvider>
+    <Provider>
       <VivaLive />
-    </ConversationProvider>
+    </Provider>
   );
 }
 
@@ -92,6 +97,13 @@ function VivaLive() {
         </Row>
       </View>
 
+      {mockReason ? (
+        <View style={styles.banner}>
+          <Ionicons name="information-circle-outline" size={18} color={colors.gold} />
+          <Txt size={13} color={colors.gold} style={{ flex: 1 }}>{mockReason}</Txt>
+        </View>
+      ) : null}
+
       <Card style={{ flexShrink: 1 }}>
         <SectionLabel>Live transcript</SectionLabel>
         {s.lines.length === 0 ? <Txt size={14} color={colors.muted}>The examiner will start in a moment.</Txt> : null}
@@ -132,6 +144,16 @@ function VivaLive() {
 }
 
 const styles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    backgroundColor: colors.surface2,
+  },
   clock: {
     paddingHorizontal: 14,
     height: 36,

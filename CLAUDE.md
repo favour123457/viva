@@ -56,6 +56,7 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - Anti-cheat: the app collects raw signals (VAD-based answer latency, AppState backgrounding). `finish-viva`
   sanitizes them and applies rules in `_shared/review.ts` → `needs_review` + `review_reasons`. Phase 2 should
   cross-check latency against ElevenLabs transcript timestamps (server truth).
+- Voice SDK is loaded lazily via `require()` only when `NativeModules.WebRTCModule` exists (`useVivaSession.ts` → `useRealVivaSession.ts`, and the provider in `viva/live.tsx`). Never import `@elevenlabs/react-native` at the top level elsewhere, or Expo Go / old APKs crash.
 - Question progress: the examiner says "Question two: …" and the hook parses it.
 - Attempt status: in_progress → submitted (finish-viva) → graded (Phase 2) | abandoned | overridden.
 - Dev-mode Metro bundles routes lazily, so use `npx expo export --platform android` to check that everything compiles.
