@@ -19,7 +19,7 @@ import { callFunction } from '@/lib/api';
 import { APP_IDENTITY, CLUSTER, RPC_URL, VIVA_PROGRAM_ID } from '@/lib/solana';
 
 export const hasWalletNative =
-  TurboModuleRegistry.get('SolanaMobileWalletAdapter') != null || NativeModules.SolanaMobileWalletAdapter != null;
+  TurboModuleRegistry?.get?.('SolanaMobileWalletAdapter') != null || NativeModules?.SolanaMobileWalletAdapter != null;
 
 const STORE_KEY = 'viva.wallet';
 const CHAIN = `solana:${CLUSTER === 'mainnet-beta' ? 'mainnet' : CLUSTER}`;

@@ -34,6 +34,9 @@ export default function Welcome() {
   // so our server can link the wallet to their account; exam results are then recorded under that wallet.
   const connect = async () => {
     if (!hasWalletNative) return go(); // Expo Go / older APK: carry on in demo mode
+    // already connected + linked on this phone: no need to open the wallet again
+    const saved = await getSavedWallet();
+    if (saved?.linked && (role !== 'student' || hasSupabase)) return go();
     setBusy(true);
     try {
       let userId: string | undefined;

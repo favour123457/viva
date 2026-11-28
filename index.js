@@ -3,7 +3,7 @@
 const { NativeModules, TurboModuleRegistry } = require('react-native');
 
 // crypto.getRandomValues: only if the native module is in this APK (older dev builds don't have it)
-if (TurboModuleRegistry.get('RNGetRandomValues') || NativeModules.RNGetRandomValues) {
+if (TurboModuleRegistry?.get?.('RNGetRandomValues') || NativeModules?.RNGetRandomValues) {
   require('react-native-get-random-values');
 }
 // Buffer: used by web3.js and our transaction code

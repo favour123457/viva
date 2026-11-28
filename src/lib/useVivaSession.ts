@@ -94,7 +94,7 @@ function useMockVivaSession({ totalQuestions = 5, seconds = 300 }: VivaOptions =
  * The voice SDK needs WebRTC native code. It's in our EAS dev build but NOT in Expo Go
  * (or in an APK built before Phase 1). Checking first means we fall back to the mock instead of crashing.
  */
-export const hasVoiceNative = NativeModules.WebRTCModule != null;
+export const hasVoiceNative = NativeModules?.WebRTCModule != null;
 
 /** Why we're in mock mode (null = real exam). The live screen shows it as a banner. */
 export const mockReason: string | null = !hasSupabase
