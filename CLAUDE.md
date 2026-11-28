@@ -119,7 +119,7 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
   returns transcript + addresses; the phone recomputes SHA-256 (`src/lib/transcript.ts`, @noble/hashes, must stay
   identical to `_shared/transcript.ts`) and compares with the on-chain Result hash + score.
 - `npx supabase db query --remote --read-only "<sql>"` works for reads; writes need the user's OK (`--yes`).
-- `supabase/phase3.sql`: trigger so only the service role can change `profiles.wallet`.
+- `supabase/phase3.sql` (applied 2026-11-28): trigger so only the service role can change `profiles.wallet`. Run SQL files with `npx supabase db query --remote --yes -f <file>` (passing SQL as a string silently did nothing).
 
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
