@@ -1,23 +1,61 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Header, IconButton, Row, Segmented, Txt } from '@/components/ui';
 import { chat as seed, type ChatMessage } from '@/data/mock';
+import { useClassChat } from '@/lib/chat';
+import { hasSupabase } from '@/lib/supabase';
 import { colors, fonts } from '@/theme';
 
 export default function ClassChat() {
   const [tab, setTab] = useState('Class');
-  const [messages, setMessages] = useState<ChatMessage[]>(seed);
-  const [draft, setDraft] = useState('');
+  return hasSupabase ? <LiveChat tab={tab} setTab={setTab} /> : <MockChat tab={tab} setTab={setTab} />;
+}
 
-  // TODO(supabase): load + subscribe with Supabase Realtime on `messages` where class_id = …
+type TabProps = { tab: string; setTab: (t: string) => void };
+
+/** Supabase Realtime: messages from classmates appear instantly. */
+function LiveChat({ tab, setTab }: TabProps) {
+  const { messages, send, error, className } = useClassChat(tab === 'Ask teacher');
+  return (
+    <ChatView
+      tab={tab}
+      setTab={setTab}
+      title={className || 'Class chat'}
+      messages={messages}
+      error={error}
+      onSend={(text) => send(text).catch((e) => Alert.alert('Not sent', e instanceof Error ? e.message : String(e)))}
+    />
+  );
+}
+
+function MockChat({ tab, setTab }: TabProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>(seed);
+  return (
+    <ChatView
+      tab={tab}
+      setTab={setTab}
+      title="SS2 Gold · Biology"
+      messages={messages}
+      onSend={(text) => setMessages((m) => [...m, { id: String(Date.now()), type: 'msg', from: 'You', initials: 'AO', role: 'me', text }])}
+    />
+  );
+}
+
+function ChatView({ tab, setTab, title, messages, onSend, error }: TabProps & {
+  title: string;
+  messages: ChatMessage[];
+  onSend: (text: string) => void;
+  error?: string | null;
+}) {
+  const [draft, setDraft] = useState('');
   const send = () => {
     const text = draft.trim();
     if (!text) return;
-    setMessages((m) => [...m, { id: String(Date.now()), type: 'msg', from: 'You', initials: 'AO', role: 'me', text }]);
+    onSend(text);
     setDraft('');
   };
 
@@ -25,7 +63,7 @@ export default function ClassChat() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 12 }}>
-          <Header title="SS2 Gold · Biology" subtitle="32 students · Mrs Bello online" />
+          <Header title={title} subtitle={error ? error : hasSupabase ? 'Live · messages appear instantly' : '32 students · Mrs Bello online'} />
           <Segmented options={['Class', 'Ask teacher']} value={tab} onChange={setTab} />
           <View style={styles.pinned}>
             <Ionicons name="pin-outline" size={18} color={colors.primaryPale} />
@@ -40,6 +78,7 @@ export default function ClassChat() {
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 16, gap: 12 }}
           renderItem={({ item }) => <Bubble m={item} />}
+          ListEmptyComponent={<Txt size={13} color={colors.muted} style={{ textAlign: 'center' }}>No messages yet. Say hi!</Txt>}
         />
 
         <Row gap={8} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>

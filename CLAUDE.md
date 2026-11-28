@@ -123,6 +123,11 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
   (10k test-USDC). It saves the viva (published) then create_viva + fund_viva (pool = reward × class size, 5–50)
   in one tx, idempotent. Secret `REWARD_MINT`. `start-viva` serves the newest published viva, so a fresh publish
   becomes the students' next exam.
+- **Phase 4 chat**: `src/lib/chat.ts` (Supabase Realtime postgres_changes on `messages`, filter class_id; RLS keeps
+  "Ask teacher" messages private: tested). `supabase/phase4.sql` adds `messages` to the `supabase_realtime`
+  publication (applied). Realtime needs a few seconds after enabling a table.
+- **Leaderboard**: `leaderboard` Edge Function (auth none, `--no-verify-jwt`) = largest holders of the VIVA points mint
+  via our RPC (public devnet RPC returns 429 for getTokenLargestAccounts) + names from `profiles.wallet`.
 - `npx supabase db query --remote --read-only "<sql>"` works for reads; writes need the user's OK (`--yes`).
 - `supabase/phase3.sql` (applied 2026-11-28): trigger so only the service role can change `profiles.wallet`. Run SQL files with `npx supabase db query --remote --yes -f <file>` (passing SQL as a string silently did nothing).
 
@@ -138,5 +143,5 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
    USDC escrow PDA, record_result by grader key only, claim_reward once if passed). Devnet deploy,
    grade-viva → record_result, Mobile Wallet Adapter (connect on Welcome, sign claim on Result),
    Token-2022 soulbound badge, VIVA SPL points, Verify screen recomputes hash.
-4. Polish: Realtime class chat, on-chain leaderboard, README with architecture + per-sponsor
+4. Polish (chat ✅, leaderboard ✅, publish→on-chain ✅): Realtime class chat, on-chain leaderboard, README with architecture + per-sponsor
    sections, 2-minute demo script.
