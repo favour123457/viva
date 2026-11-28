@@ -111,8 +111,11 @@ reward escrow and one-time claims. Badges and points are Token-2022 tokens. The 
 directly and compares hashes on the phone.
 
 ### Solana Mobile (Seeker)
-The app uses **Mobile Wallet Adapter** (`@solana-mobile/mobile-wallet-adapter-protocol-web3js`) with any MWA wallet
-(Seeker's wallet, Phantom, Solflare):
+Viva is built on the **official Solana Mobile template** `expo-web3js-minimal` (`npx solana-mobile@latest create
+--template expo-web3js-minimal`): same Expo SDK 58 / React Native 0.88 / web3.js v1 stack, the template's
+`MobileWalletProvider` + `useMobileWallet()` from `@wallet-ui/react-native-web3js`, its `react-native-quick-crypto`
+polyfill and Metro config (`src/components/app-providers.tsx`, `src/constants/app-config.ts`, `polyfill.js`).
+It works with any **Mobile Wallet Adapter** wallet (Seeker's wallet, Phantom, Solflare):
 - **Connect + link**: `authorize` on the Welcome screen, then `signMessages` proves ownership to `link-wallet`.
 - **Claim**: the student signs `claim_reward` with `signAndSendTransactions`.
 - **Send points**: Token-2022 `transfer_checked` to a classmate from the Wallet screen.

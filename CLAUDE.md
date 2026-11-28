@@ -100,10 +100,12 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
   instruction changes), runs it via `EdgeRuntime.waitUntil` after saving, retries on later calls after 45 s.
   `onchain_tx` = signature, or `result:<address>`. Vivas not on-chain are skipped quietly (still graded).
 - Students without a linked wallet get `student = default pubkey` on-chain (hash verifiable, reward unclaimable).
-- **Solana Mobile (3c):** raw MWA `@solana-mobile/mobile-wallet-adapter-protocol-web3js` 3.x + `@solana/web3.js` **1.x**
-  (npm `latest` is 3.x: keep `^1.99`). `index.js` is the entry (polyfills via require before `expo-router/entry`:
-  get-random-values guarded, Buffer). MWA calls `TurboModuleRegistry.getEnforcing` at import → `src/lib/wallet.ts`
-  requires it lazily behind `hasWalletNative`. `authorize({ chain: 'solana:devnet', identity, auth_token })`;
+- **Solana Mobile (3c):** the hackathon's Seeker track REQUIRES the official template, so the app follows
+  `npx solana-mobile@latest create --template expo-web3js-minimal` (SDK 58, web3.js **1.x**: keep `^1.99`):
+  `MobileWalletProvider` (`src/components/app-providers.tsx`, wraps `_layout`) + `useMobileWallet()` from
+  `@wallet-ui/react-native-web3js`; screens pass the hook's object into `src/lib/wallet.ts` functions.
+  `index.js` imports `./polyfill` (template's react-native-quick-crypto install, guarded, + Buffer) then `expo-router/entry`.
+  Template's `metro.config.js` (per-project cache). Don't add the raw `@solana-mobile/*` packages back directly. `authorize({ chain: 'solana:devnet', identity, auth_token })`;
   account addresses are base64. Students link wallets by signing a message → `link-wallet` (WebCrypto Ed25519,
   accepts sig / msg+sig / sig+msg, moves the wallet from an older profile, sponsors 0.02 devnet SOL from the grader).
   `claimReward` hand-builds claim_reward and reads account bytes at fixed offsets (see comments) — update if the

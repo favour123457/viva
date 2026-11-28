@@ -11,6 +11,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { AppProviders } from '@/components/app-providers';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -39,11 +40,13 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
+    <AppProviders>
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
         <Stack.Screen name="viva/live" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
       </Stack>
     </ThemeProvider>
+    </AppProviders>
   );
 }

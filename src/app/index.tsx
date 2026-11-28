@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useMobileWallet } from '@wallet-ui/react-native-web3js';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
@@ -23,6 +24,7 @@ export default function Welcome() {
   const selected = roles.find((r) => r.id === role)!;
 
   const [busy, setBusy] = useState(false);
+  const mobileWallet = useMobileWallet();
   const [wallet, setWallet] = useState<string | null>(null);
   useEffect(() => {
     getSavedWallet().then((w) => setWallet(w?.address ?? null));
@@ -44,7 +46,7 @@ export default function Welcome() {
         await ensureStudent(me.name);
         userId = (await supabase.auth.getUser()).data.user?.id;
       }
-      const w = await connectWallet(userId);
+      const w = await connectWallet(mobileWallet, userId);
       setWallet(w.address);
       go();
     } catch (e) {

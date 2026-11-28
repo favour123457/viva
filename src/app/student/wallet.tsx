@@ -8,6 +8,7 @@ import { activity, classmates, me } from '@/data/mock';
 import { explorerUrl, shortAddress } from '@/lib/solana';
 import { hasSupabase, supabase } from '@/lib/supabase';
 import { useLoader } from '@/lib/vivaData';
+import { useMobileWallet } from '@wallet-ui/react-native-web3js';
 import { getSavedWallet, hasWalletNative, loadHoldings, sendPoints, type Holdings } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
@@ -36,12 +37,13 @@ function LiveWallet({ address }: { address: string }) {
   const [to, setTo] = useState<Mate | null>(null);
   const [amount, setAmount] = useState('10');
   const [busy, setBusy] = useState(false);
+  const wallet = useMobileWallet();
 
   const send = async () => {
     if (!to) return;
     setBusy(true);
     try {
-      const sig = await sendPoints(to.wallet, Number(amount));
+      const sig = await sendPoints(wallet, to.wallet, Number(amount));
       Alert.alert('Points sent', `${amount} VIVA to ${to.full_name}`, [
         { text: 'View on Explorer', onPress: () => WebBrowser.openBrowserAsync(explorerUrl(sig, 'tx')) },
         { text: 'OK' },

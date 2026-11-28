@@ -1,34 +1,38 @@
 /**
- * Solana Mobile: Mobile Wallet Adapter (MWA) on Android.
+ * Solana Mobile: Mobile Wallet Adapter (MWA) on Android, through `@wallet-ui/react-native-web3js`, the wallet
+ * library of the official Solana Mobile template (`npx solana-mobile@latest create`, expo-web3js-minimal).
  * MWA opens the wallet app on the phone (Seeker's built-in wallet, Phantom, Solflare…), which shows the user
  * what they're approving. Private keys never touch our app.
  *
- *  - connectWallet():   authorize → (students) sign a short "link this wallet" message → link-wallet Edge
+ * Screens call `useMobileWallet()` (provider in src/components/app-providers.tsx) and pass it in here:
+ *  - connectWallet():   connect → (students) sign a short "link this wallet" message → link-wallet Edge
  *                       Function checks the signature and saves the wallet on the profile (server-side)
  *  - claimReward():     builds the Viva program's claim_reward transaction; the wallet signs and sends it
- *
- * The MWA package needs a native module that older APKs / Expo Go don't have, so it is loaded lazily with
- * require() only when `hasWalletNative` is true (same pattern as the voice SDK).
+ *  - sendPoints():      Token-2022 transfer of VIVA points to a classmate
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Connection, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
+import type { useMobileWallet } from '@wallet-ui/react-native-web3js';
 import { Buffer } from 'buffer';
 import { NativeModules, TurboModuleRegistry } from 'react-native';
 
 import { callFunction } from '@/lib/api';
-import { APP_IDENTITY, CLUSTER, RPC_URL, VIVA_PROGRAM_ID } from '@/lib/solana';
+import { RPC_URL, VIVA_PROGRAM_ID } from '@/lib/solana';
 
+/** false in builds without the MWA native module (e.g. web): screens fall back to demo mode */
 export const hasWalletNative =
   TurboModuleRegistry?.get?.('SolanaMobileWalletAdapter') != null || NativeModules?.SolanaMobileWalletAdapter != null;
 
+export type MobileWallet = ReturnType<typeof useMobileWallet>;
+
 const STORE_KEY = 'viva.wallet';
-const CHAIN = `solana:${CLUSTER === 'mainnet-beta' ? 'mainnet' : CLUSTER}`;
 const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 const ATA_PROGRAM = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 // from program/target/idl/viva.json
 const CLAIM_REWARD = Buffer.from([149, 95, 181, 242, 94, 90, 158, 162]);
 
-export type SavedWallet = { address: string; authToken: string; linked: boolean };
+/** what this phone remembers about the wallet (the MWA auth token itself is cached by wallet-ui) */
+export type SavedWallet = { address: string; linked: boolean };
 
 export const connection = () => new Connection(RPC_URL, 'confirmed');
 
@@ -43,71 +47,62 @@ export async function getSavedWallet(): Promise<SavedWallet | null> {
 const saveWallet = (w: SavedWallet) => AsyncStorage.setItem(STORE_KEY, JSON.stringify(w));
 export const forgetWallet = () => AsyncStorage.removeItem(STORE_KEY);
 
-/* eslint-disable @typescript-eslint/no-require-imports */
-type MwaWallet = {
-  authorize(p: { chain: string; identity: typeof APP_IDENTITY; auth_token?: string }): Promise<{
-    auth_token: string;
-    accounts: { address: string }[];
-  }>;
-  signMessages(p: { addresses: string[]; payloads: Uint8Array[] }): Promise<Uint8Array[]>;
-  signAndSendTransactions(p: { transactions: Transaction[] }): Promise<string[]>;
-};
-function transact<T>(fn: (wallet: MwaWallet) => Promise<T>): Promise<T> {
-  if (!hasWalletNative) throw new Error('This build of the app has no wallet support yet. Install the latest APK.');
-  const mwa = require('@solana-mobile/mobile-wallet-adapter-protocol-web3js');
-  return mwa.transact(fn);
+function assertWallet() {
+  if (!hasWalletNative) throw new Error('This build of the app has no wallet support. Install the latest APK.');
 }
-/* eslint-enable @typescript-eslint/no-require-imports */
 
-/** authorize, reusing the saved token so the wallet doesn't ask again every time */
-async function authorize(wallet: MwaWallet) {
-  const saved = await getSavedWallet();
-  let auth;
-  try {
-    auth = await wallet.authorize({ chain: CHAIN, identity: APP_IDENTITY, auth_token: saved?.authToken });
-  } catch (e) {
-    if (!saved?.authToken) throw e;
-    auth = await wallet.authorize({ chain: CHAIN, identity: APP_IDENTITY }); // token expired → ask fresh
+/** the connected account, connecting first if needed */
+async function currentAddress(wallet: MobileWallet) {
+  const account = wallet.account ?? (await wallet.connect());
+  return account.address;
+}
+
+/** sign + send through the wallet app, then wait for confirmation (poll; ~30 s) */
+async function signAndSend(wallet: MobileWallet, conn: Connection, build: (blockhash: string, lastValidBlockHeight: number) => Transaction) {
+  const { context, value } = await conn.getLatestBlockhashAndContext('confirmed');
+  const tx = build(value.blockhash, value.lastValidBlockHeight);
+  const signature = await wallet.signAndSendTransactions(tx, context.slot);
+  for (let i = 0; i < 20; i++) {
+    const { value: statuses } = await conn.getSignatureStatuses([signature]);
+    const s = statuses[0];
+    if (s?.err) throw new Error(`Transaction failed on-chain: ${JSON.stringify(s.err)}`);
+    if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') return signature;
+    await new Promise((r) => setTimeout(r, 1500));
   }
-  const account = auth.accounts[0];
-  const address = new PublicKey(Buffer.from(account.address, 'base64')).toBase58();
-  return { auth, account, address, saved };
+  return signature; // sent; explorer will show the final state
 }
 
 /**
  * Connect the wallet. With `linkToUserId` (students) it also proves wallet ownership to our server, which
  * saves it on the profile, so exam results are recorded on-chain under this wallet and it can claim rewards.
  */
-export async function connectWallet(linkToUserId?: string): Promise<SavedWallet & { funded?: boolean }> {
-  // 1. inside one wallet session: approve the app, and (students) sign the link message
-  const session = await transact(async (wallet) => {
-    const a = await authorize(wallet);
-    if (!linkToUserId) return { ...a, link: null };
+export async function connectWallet(wallet: MobileWallet, linkToUserId?: string): Promise<SavedWallet & { funded?: boolean }> {
+  assertWallet();
+  // 1. approve the app in the wallet
+  const account = await wallet.connect();
+  const address = account.address.toBase58();
+  const saved = await getSavedWallet();
+  let linked = saved?.address === address && !!saved?.linked;
+  let funded: boolean | undefined;
+
+  // 2. students: sign the link message, the server checks it and saves the wallet on the profile
+  if (linkToUserId) {
     const message = [
       'Viva: link this wallet to my account',
       `user: ${linkToUserId}`,
-      `wallet: ${a.address}`,
+      `wallet: ${address}`,
       `issued: ${new Date().toISOString()}`,
     ].join('\n');
-    const [signed] = await wallet.signMessages({
-      addresses: [a.account.address],
-      payloads: [new TextEncoder().encode(message)],
-    });
-    return { ...a, link: { message, signature: Buffer.from(signed).toString('base64') } };
-  });
-
-  // 2. back in the app: the server checks the signature and saves the wallet on the profile
-  let linked = session.saved?.address === session.address && !!session.saved?.linked;
-  let funded: boolean | undefined;
-  if (session.link) {
+    const signed = await wallet.signMessages(new TextEncoder().encode(message));
     const res = await callFunction<{ wallet: string; funded: boolean }>('link-wallet', {
-      address: session.address,
-      ...session.link,
+      address,
+      message,
+      signature: Buffer.from(signed).toString('base64'),
     });
-    linked = res.wallet === session.address;
+    linked = res.wallet === address;
     funded = res.funded;
   }
-  const w: SavedWallet = { address: session.address, authToken: session.auth.auth_token, linked };
+  const w: SavedWallet = { address, linked };
   await saveWallet(w);
   return { ...w, funded };
 }
@@ -149,7 +144,8 @@ const ata = (owner: PublicKey, mint: PublicKey, tokenProgram: PublicKey) =>
   PublicKey.findProgramAddressSync([owner.toBuffer(), tokenProgram.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
 
 /** Student signs claim_reward in their wallet. Returns the transaction signature. */
-export async function claimReward(opts: { viva: string; result: string }): Promise<string> {
+export async function claimReward(wallet: MobileWallet, opts: { viva: string; result: string }): Promise<string> {
+  assertWallet();
   const conn = connection();
   const programId = new PublicKey(VIVA_PROGRAM_ID);
   const viva = new PublicKey(opts.viva);
@@ -158,45 +154,31 @@ export async function claimReward(opts: { viva: string; result: string }): Promi
   const mintInfo = await conn.getAccountInfo(rewardMint);
   const tokenProgram = mintInfo?.owner ?? TOKEN_PROGRAM; // works for classic SPL and Token-2022 mints
 
-  const signature = await transact(async (wallet) => {
-    const { address } = await authorize(wallet);
-    const student = new PublicKey(address);
-    const onchain = await readResult(opts.result);
-    if (onchain && onchain.student !== address) {
-      throw new Error('This result was recorded for a different wallet. Switch to that wallet and try again.');
-    }
-    const claim = PublicKey.findProgramAddressSync([Buffer.from('claim'), viva.toBuffer(), student.toBuffer()], programId)[0];
-    const ix = new TransactionInstruction({
-      programId,
-      keys: [
-        { pubkey: viva, isSigner: false, isWritable: true },
-        { pubkey: result, isSigner: false, isWritable: true },
-        { pubkey: claim, isSigner: false, isWritable: true },
-        { pubkey: student, isSigner: true, isWritable: true },
-        { pubkey: rewardMint, isSigner: false, isWritable: false },
-        { pubkey: ata(viva, rewardMint, tokenProgram), isSigner: false, isWritable: true },
-        { pubkey: ata(student, rewardMint, tokenProgram), isSigner: false, isWritable: true },
-        { pubkey: tokenProgram, isSigner: false, isWritable: false },
-        { pubkey: ATA_PROGRAM, isSigner: false, isWritable: false },
-        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-      ],
-      data: CLAIM_REWARD,
-    });
-    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
-    const tx = new Transaction({ feePayer: student, blockhash, lastValidBlockHeight }).add(ix);
-    const [sig] = await wallet.signAndSendTransactions({ transactions: [tx] });
-    return sig;
-  });
-
-  // wait for confirmation (poll; ~30 s)
-  for (let i = 0; i < 20; i++) {
-    const { value } = await conn.getSignatureStatuses([signature]);
-    const s = value[0];
-    if (s?.err) throw new Error(`Claim failed on-chain: ${JSON.stringify(s.err)}`);
-    if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') return signature;
-    await new Promise((r) => setTimeout(r, 1500));
+  const student = await currentAddress(wallet);
+  const onchain = await readResult(opts.result);
+  if (onchain && onchain.student !== student.toBase58()) {
+    throw new Error('This result was recorded for a different wallet. Switch to that wallet and try again.');
   }
-  return signature; // sent; explorer will show the final state
+  const claim = PublicKey.findProgramAddressSync([Buffer.from('claim'), viva.toBuffer(), student.toBuffer()], programId)[0];
+  const ix = new TransactionInstruction({
+    programId,
+    keys: [
+      { pubkey: viva, isSigner: false, isWritable: true },
+      { pubkey: result, isSigner: false, isWritable: true },
+      { pubkey: claim, isSigner: false, isWritable: true },
+      { pubkey: student, isSigner: true, isWritable: true },
+      { pubkey: rewardMint, isSigner: false, isWritable: false },
+      { pubkey: ata(viva, rewardMint, tokenProgram), isSigner: false, isWritable: true },
+      { pubkey: ata(student, rewardMint, tokenProgram), isSigner: false, isWritable: true },
+      { pubkey: tokenProgram, isSigner: false, isWritable: false },
+      { pubkey: ATA_PROGRAM, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: CLAIM_REWARD,
+  });
+  return signAndSend(wallet, conn, (blockhash, lastValidBlockHeight) =>
+    new Transaction({ feePayer: student, blockhash, lastValidBlockHeight }).add(ix),
+  );
 }
 
 // ---------- VIVA points, badges and USDC held by a wallet (read straight from Solana)
@@ -235,23 +217,23 @@ export async function loadHoldings(owner: string): Promise<Holdings> {
 }
 
 /** Send VIVA points to another wallet (Token-2022 transfer_checked, signed in the wallet app). */
-export async function sendPoints(to: string, amount: number): Promise<string> {
+export async function sendPoints(wallet: MobileWallet, to: string, amount: number): Promise<string> {
+  assertWallet();
   if (!POINTS_MINT) throw new Error('VIVA points are not set up in this build');
   if (!Number.isInteger(amount) || amount <= 0) throw new Error('Enter a whole number of points');
   const conn = connection();
   const mint = new PublicKey(POINTS_MINT);
   const recipient = new PublicKey(to);
-  return transact(async (wallet) => {
-    const { address } = await authorize(wallet);
-    const owner = new PublicKey(address);
-    const from = ata(owner, mint, TOKEN_2022);
-    const dest = ata(recipient, mint, TOKEN_2022);
-    const data = Buffer.alloc(10);
-    data[0] = 12; // TransferChecked
-    let rest = BigInt(amount); // u64 little-endian
-    for (let i = 1; i <= 8; i++, rest >>= 8n) data[i] = Number(rest & 0xffn);
-    data[9] = 0; // decimals
-    const tx = new Transaction({ feePayer: owner, ...(await conn.getLatestBlockhash('confirmed')) }).add(
+  const owner = await currentAddress(wallet);
+  const from = ata(owner, mint, TOKEN_2022);
+  const dest = ata(recipient, mint, TOKEN_2022);
+  const data = Buffer.alloc(10);
+  data[0] = 12; // TransferChecked
+  let rest = BigInt(amount); // u64 little-endian
+  for (let i = 1; i <= 8; i++, rest >>= 8n) data[i] = Number(rest & 0xffn);
+  data[9] = 0; // decimals
+  return signAndSend(wallet, conn, (blockhash, lastValidBlockHeight) =>
+    new Transaction({ feePayer: owner, blockhash, lastValidBlockHeight }).add(
       // create the classmate's points account if they don't have one yet (idempotent)
       new TransactionInstruction({
         programId: ATA_PROGRAM,
@@ -275,8 +257,6 @@ export async function sendPoints(to: string, amount: number): Promise<string> {
         ],
         data,
       }),
-    );
-    const [sig] = await wallet.signAndSendTransactions({ transactions: [tx] });
-    return sig;
-  });
+    ),
+  );
 }

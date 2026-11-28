@@ -1,3 +1,4 @@
+import { useMobileWallet } from '@wallet-ui/react-native-web3js';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Pressable } from 'react-native';
@@ -18,6 +19,7 @@ export function ClaimReward({ reward, viva, result }: { reward: number; viva?: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
+  const wallet = useMobileWallet();
 
   useEffect(() => {
     if (!result) return;
@@ -51,7 +53,7 @@ export function ClaimReward({ reward, viva, result }: { reward: number; viva?: s
     setBusy(true);
     setError(null);
     try {
-      setTx(await claimReward({ viva, result }));
+      setTx(await claimReward(wallet, { viva, result }));
     } catch (e) {
       setError(friendly(e));
     } finally {
