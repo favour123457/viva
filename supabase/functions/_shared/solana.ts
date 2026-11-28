@@ -17,6 +17,8 @@ import {
 } from 'npm:@solana/web3.js@1';
 import { Buffer } from 'node:buffer';
 
+import { rewardInstructions } from './tokens.ts';
+
 export const PROGRAM_ID = new PublicKey(Deno.env.get('VIVA_PROGRAM_ID') ?? '7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz');
 const RPC_URL = Deno.env.get('SOLANA_RPC_URL') ?? 'https://api.devnet.solana.com';
 // from program/target/idl/viva.json → instructions[record_result].discriminator
@@ -49,6 +51,8 @@ export async function recordResult(opts: {
   student: string | null; // student's wallet; null → default key (hash still verifiable, no reward claim)
   score: number;
   transcriptHashHex: string;
+  // also award VIVA points + soulbound badge (only when the student has a wallet)
+  rewards?: { vivaTitle: string; passed: boolean };
 }): Promise<RecordOutcome> {
   if (!solanaConfigured()) return { ok: false, reason: 'Solana not configured' };
   const grader = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(Deno.env.get('GRADER_SOLANA_KEYPAIR')!)));
@@ -89,10 +93,19 @@ export async function recordResult(opts: {
     data: Buffer.from(data),
   });
 
+  let rewards: TransactionInstruction[] = [];
+  if (opts.rewards && !student.equals(PublicKey.default)) {
+    try {
+      rewards = await rewardInstructions(conn, grader, { student, vivaId: opts.vivaId, score: opts.score, ...opts.rewards });
+    } catch (e) {
+      console.warn('rewards skipped:', e instanceof Error ? e.message : e); // never block recording the result
+    }
+  }
+
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
   const tx = new Transaction({ feePayer: grader.publicKey, blockhash, lastValidBlockHeight })
     .add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 }))
-    .add(ix);
+    .add(ix, ...rewards); // one transaction: result + points + badge, all or nothing
   tx.sign(grader);
   const signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
 

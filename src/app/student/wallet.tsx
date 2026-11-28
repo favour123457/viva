@@ -1,12 +1,136 @@
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
 import { Avatar, Button, Card, Row, Screen, Txt } from '@/components/ui';
 import { activity, classmates, me } from '@/data/mock';
+import { explorerUrl, shortAddress } from '@/lib/solana';
+import { hasSupabase, supabase } from '@/lib/supabase';
+import { useLoader } from '@/lib/vivaData';
+import { getSavedWallet, hasWalletNative, loadHoldings, sendPoints, type Holdings } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
+/** Real on-chain wallet when a wallet is connected (new APK + .env); otherwise the original demo screen. */
 export default function Wallet() {
+  const [address, setAddress] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    getSavedWallet().then((w) => setAddress(w?.address ?? null));
+  }, []);
+  if (address === undefined) return null;
+  if (hasSupabase && hasWalletNative && address) return <LiveWallet address={address} />;
+  return <MockWallet />;
+}
+
+type Mate = { id: string; full_name: string; wallet: string };
+
+function LiveWallet({ address }: { address: string }) {
+  const load = useCallback(async () => {
+    const [holdings, mates] = await Promise.all([
+      loadHoldings(address),
+      supabase.from('profiles').select('id, full_name, wallet').not('wallet', 'is', null).neq('wallet', address).limit(12),
+    ]);
+    return { holdings, mates: (mates.data ?? []) as Mate[] };
+  }, [address]);
+  const { data, error, loading, reload } = useLoader<{ holdings: Holdings; mates: Mate[] }>(load, true);
+  const [to, setTo] = useState<Mate | null>(null);
+  const [amount, setAmount] = useState('10');
+  const [busy, setBusy] = useState(false);
+
+  const send = async () => {
+    if (!to) return;
+    setBusy(true);
+    try {
+      const sig = await sendPoints(to.wallet, Number(amount));
+      Alert.alert('Points sent', `${amount} VIVA to ${to.full_name}`, [
+        { text: 'View on Explorer', onPress: () => WebBrowser.openBrowserAsync(explorerUrl(sig, 'tx')) },
+        { text: 'OK' },
+      ]);
+      setTimeout(reload, 2500);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      Alert.alert('Not sent', /declin|reject|cancel/i.test(msg) ? 'You cancelled in the wallet.' : msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const h = data?.holdings;
+  return (
+    <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt size={24} weight="extrabold">Wallet</Txt>
+        <Pressable accessibilityRole="link" style={styles.addr} onPress={() => WebBrowser.openBrowserAsync(explorerUrl(address))}>
+          <Txt size={13} color={colors.textSoft} style={{ fontFamily: 'monospace' }}>{shortAddress(address)}</Txt>
+        </Pressable>
+      </Row>
+
+      <Card tone="highlight" style={{ gap: 14, padding: 18 }}>
+        {loading && !h ? (
+          <ActivityIndicator color={colors.primarySoft} />
+        ) : (
+          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            <View>
+              <Txt size={13} color={colors.textSoft}>VIVA points</Txt>
+              <Txt size={34} weight="extrabold">{(h?.points ?? 0).toLocaleString()}</Txt>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Txt size={13} color={colors.textSoft}>USDC (devnet)</Txt>
+              <Txt size={20} weight="bold" color={colors.gold}>{(h?.usdc ?? 0).toFixed(2)}</Txt>
+            </View>
+          </Row>
+        )}
+        {error ? <Txt size={12} color={colors.danger}>{error}</Txt> : null}
+        <Button title="Refresh" variant="outline" height={40} onPress={reload} />
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Txt weight="bold">Badges (soulbound)</Txt>
+        {h?.badges.length ? (
+          h.badges.map((b) => (
+            <Pressable key={b.mint} accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(explorerUrl(b.mint))}>
+              <Row gap={10}>
+                <View style={[styles.actIcon, { backgroundColor: colors.goldBg }]}><Txt weight="extrabold" color={colors.gold}>★</Txt></View>
+                <Txt size={14} weight="semibold" style={{ flex: 1 }}>{b.name}</Txt>
+              </Row>
+            </Pressable>
+          ))
+        ) : (
+          <Txt size={13} color={colors.muted}>Pass a viva to earn a badge. Badges can’t be transferred — they prove it was you.</Txt>
+        )}
+      </Card>
+
+      <Card style={{ gap: 12 }}>
+        <Txt weight="bold">Send points to a classmate</Txt>
+        {data?.mates.length ? (
+          <Row gap={14} style={{ flexWrap: 'wrap' }}>
+            {data.mates.map((m) => {
+              const on = to?.id === m.id;
+              const initials = m.full_name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+              return (
+                <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setTo(m)} style={{ alignItems: 'center', gap: 4 }}>
+                  <Avatar initials={initials} size={44} bg={on ? colors.primary : colors.border} ring={on ? colors.primaryPale : undefined} />
+                  <Txt size={12} weight="semibold" color={on ? colors.text : colors.textSoft}>{m.full_name.split(' ')[0]}</Txt>
+                </Pressable>
+              );
+            })}
+          </Row>
+        ) : (
+          <Txt size={13} color={colors.muted}>No classmates have connected a wallet yet.</Txt>
+        )}
+        <TextInput value={amount} onChangeText={setAmount} keyboardType="number-pad" style={[styles.input, { fontFamily: fonts.bold, fontSize: 16 }]} accessibilityLabel="Amount" />
+        <Button
+          title={busy ? 'Waiting for your wallet…' : to ? `Send ${amount || 0} VIVA to ${to.full_name.split(' ')[0]}` : 'Pick a classmate'}
+          height={48}
+          disabled={!to || busy}
+          onPress={send}
+        />
+      </Card>
+    </Screen>
+  );
+}
+
+function MockWallet() {
   const [to, setTo] = useState(classmates[0].name);
   const [amount, setAmount] = useState('50');
   const [note, setNote] = useState('Thanks for the Krebs notes!');

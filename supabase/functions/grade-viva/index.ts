@@ -103,6 +103,7 @@ export default {
           student: profile?.wallet ?? null,
           score: Number(attempt.score),
           transcriptHashHex: attempt.transcript_hash,
+          rewards: { vivaTitle: viva.title ?? 'Viva', passed: !!attempt.passed },
         });
         if (!out.ok) return console.warn('record_result skipped:', out.reason);
         const onchain = out.signature ?? `result:${out.result}`;

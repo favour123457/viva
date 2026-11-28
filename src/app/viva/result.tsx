@@ -43,10 +43,10 @@ export default function VivaResult() {
     );
   }
 
-  return <RealResult res={live.result} />;
+  return <RealResult res={live.result} attemptId={attempt!} />;
 }
 
-function RealResult({ res }: { res: GradeResult }) {
+function RealResult({ res, attemptId }: { res: GradeResult; attemptId: string }) {
   const underReview = res.status === 'needs_review' || res.score == null;
   const breakdown = res.breakdown
     ? [
@@ -120,7 +120,12 @@ function RealResult({ res }: { res: GradeResult }) {
 
       {reward > 0 ? <ClaimReward reward={reward} viva={res.onchain_viva} result={res.onchain_result} /> : null}
 
-      <Button title="Back to home" variant="outline" onPress={() => router.replace('/student/home')} />
+      <Row gap={10}>
+        <Button title="Back to home" variant="outline" style={{ flex: 1 }} onPress={() => router.replace('/student/home')} />
+        {res.transcript_hash ? (
+          <Button title="Verify credential" style={{ flex: 1 }} onPress={() => router.push(`/verify/${attemptId}`)} />
+        ) : null}
+      </Row>
     </Screen>
   );
 }

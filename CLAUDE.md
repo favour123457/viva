@@ -108,6 +108,18 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
   accepts sig / msg+sig / sig+msg, moves the wallet from an older profile, sponsors 0.02 devnet SOL from the grader).
   `claimReward` hand-builds claim_reward and reads account bytes at fixed offsets (see comments) — update if the
   Rust structs change. `grade-viva` returns `onchain_viva` / `onchain_result` for the claim button.
+- EAS builds use Node 24.10.0 (`eas.json` base profile): the default image's npm 10 fails `npm ci` on our lock file.
+- **3d tokens** (`_shared/tokens.ts`): Token-2022 mints created lazily by the grader, address = `Keypair.fromSeed(
+  sha256(grader secret + "viva-mint:<label>"))`. `points` = VIVA (0 decimals, transferable, 1 per mark);
+  `badge:<viva uuid>` = soulbound (NonTransferable, symbol VIVAB). Both have MetadataPointer + tokenMetadata.
+  Points/badge mint instructions ride in the SAME tx as record_result (no double award on retry); only for
+  students with a linked wallet. Public mints: points `7Wt4NK5WwH5hTMmLBKi9FyLHvcfFmLEhVsWqcx7Y5XYe`,
+  test-USDC `7An1DXks1pKByEFVh4maHFxEbqKP8A4bfEQVrw6Zs7Ve` (`EXPO_PUBLIC_VIVA_POINTS_MINT` / `EXPO_PUBLIC_REWARD_MINT`).
+- **Verify** (`verify/[id]`, id = attempt uuid): public `verify-result` (auth `none`, deployed `--no-verify-jwt`)
+  returns transcript + addresses; the phone recomputes SHA-256 (`src/lib/transcript.ts`, @noble/hashes, must stay
+  identical to `_shared/transcript.ts`) and compares with the on-chain Result hash + score.
+- `npx supabase db query --remote --read-only "<sql>"` works for reads; writes need the user's OK (`--yes`).
+- `supabase/phase3.sql`: trigger so only the service role can change `profiles.wallet`.
 
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
@@ -117,7 +129,7 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 2. Firecrawl + grading: `crawl-material` (markdown → topics + marking guide), `grade-viva`
    (ElevenLabs transcript → score/breakdown/feedback, SHA-256 canonical transcript, review flag),
    wire TeacherCreate / VivaResult / TeacherClass. ✅ code (awaiting phone test)
-3. Solana (3a program+tests ✅, 3b grade-viva→record_result ✅, 3c MWA connect/link/claim ✅ code): Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
+3. Solana (3a program+tests ✅, 3b grade-viva→record_result ✅, 3c MWA connect/link/claim ✅ code, 3d badge/points/verify/wallet ✅ code): Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
    USDC escrow PDA, record_result by grader key only, claim_reward once if passed). Devnet deploy,
    grade-viva → record_result, Mobile Wallet Adapter (connect on Welcome, sign claim on Result),
    Token-2022 soulbound badge, VIVA SPL points, Verify screen recomputes hash.

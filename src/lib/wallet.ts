@@ -114,7 +114,14 @@ export async function connectWallet(linkToUserId?: string): Promise<SavedWallet 
 
 // ---------- reading Viva program accounts (byte offsets follow the Rust structs, after the 8-byte discriminator)
 
-export type OnchainResult = { student: string; score: number; passed: boolean; claimed: boolean };
+export type OnchainResult = {
+  student: string;
+  score: number;
+  passed: boolean;
+  claimed: boolean;
+  transcriptHash: string; // hex
+  recordedAt: number; // unix seconds
+};
 export type OnchainViva = { rewardMint: PublicKey; rewardPerPass: number };
 
 export async function readResult(address: string): Promise<OnchainResult | null> {
@@ -126,6 +133,8 @@ export async function readResult(address: string): Promise<OnchainResult | null>
     score: d[88],
     passed: d[89] === 1,
     claimed: d[130] === 1,
+    transcriptHash: Buffer.from(d.subarray(90, 122)).toString('hex'),
+    recordedAt: Number(d.readBigInt64LE(122)),
   };
 }
 
@@ -188,4 +197,86 @@ export async function claimReward(opts: { viva: string; result: string }): Promi
     await new Promise((r) => setTimeout(r, 1500));
   }
   return signature; // sent; explorer will show the final state
+}
+
+// ---------- VIVA points, badges and USDC held by a wallet (read straight from Solana)
+
+const TOKEN_2022 = new PublicKey('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb');
+export const POINTS_MINT = process.env.EXPO_PUBLIC_VIVA_POINTS_MINT ?? '';
+export const REWARD_MINT = process.env.EXPO_PUBLIC_REWARD_MINT ?? '';
+
+export type Holdings = { points: number; usdc: number; badges: { mint: string; name: string }[] };
+
+type ParsedTokenAccount = { mint: string; tokenAmount: { amount: string; uiAmount: number | null } };
+
+export async function loadHoldings(owner: string): Promise<Holdings> {
+  const conn = connection();
+  const who = new PublicKey(owner);
+  const [t22, classic] = await Promise.all([
+    conn.getParsedTokenAccountsByOwner(who, { programId: TOKEN_2022 }),
+    conn.getParsedTokenAccountsByOwner(who, { programId: TOKEN_PROGRAM }),
+  ]);
+  const info = (a: { account: { data: unknown } }) => (a.account.data as { parsed: { info: ParsedTokenAccount } }).parsed.info;
+  const all = [...t22.value, ...classic.value].map(info);
+
+  const points = Number(all.find((a) => a.mint === POINTS_MINT)?.tokenAmount.amount ?? 0);
+  const usdc = all.filter((a) => a.mint === REWARD_MINT).reduce((s, a) => s + (a.tokenAmount.uiAmount ?? 0), 0);
+
+  // badges = Token-2022 tokens (not points) whose metadata symbol is VIVAB
+  const others = t22.value.map(info).filter((a) => a.mint !== POINTS_MINT && a.tokenAmount.amount !== '0');
+  const mints = others.length ? await conn.getMultipleParsedAccounts(others.map((a) => new PublicKey(a.mint))) : { value: [] };
+  const badges: Holdings['badges'] = [];
+  mints.value.forEach((m, i) => {
+    const exts = (m?.data as { parsed?: { info?: { extensions?: { extension: string; state: { name?: string; symbol?: string } }[] } } })?.parsed?.info?.extensions ?? [];
+    const meta = exts.find((e) => e.extension === 'tokenMetadata')?.state;
+    if (meta?.symbol === 'VIVAB') badges.push({ mint: others[i].mint, name: meta.name ?? 'Viva badge' });
+  });
+  return { points, usdc, badges };
+}
+
+/** Send VIVA points to another wallet (Token-2022 transfer_checked, signed in the wallet app). */
+export async function sendPoints(to: string, amount: number): Promise<string> {
+  if (!POINTS_MINT) throw new Error('VIVA points are not set up in this build');
+  if (!Number.isInteger(amount) || amount <= 0) throw new Error('Enter a whole number of points');
+  const conn = connection();
+  const mint = new PublicKey(POINTS_MINT);
+  const recipient = new PublicKey(to);
+  return transact(async (wallet) => {
+    const { address } = await authorize(wallet);
+    const owner = new PublicKey(address);
+    const from = ata(owner, mint, TOKEN_2022);
+    const dest = ata(recipient, mint, TOKEN_2022);
+    const data = Buffer.alloc(10);
+    data[0] = 12; // TransferChecked
+    let rest = BigInt(amount); // u64 little-endian
+    for (let i = 1; i <= 8; i++, rest >>= 8n) data[i] = Number(rest & 0xffn);
+    data[9] = 0; // decimals
+    const tx = new Transaction({ feePayer: owner, ...(await conn.getLatestBlockhash('confirmed')) }).add(
+      // create the classmate's points account if they don't have one yet (idempotent)
+      new TransactionInstruction({
+        programId: ATA_PROGRAM,
+        keys: [
+          { pubkey: owner, isSigner: true, isWritable: true },
+          { pubkey: dest, isSigner: false, isWritable: true },
+          { pubkey: recipient, isSigner: false, isWritable: false },
+          { pubkey: mint, isSigner: false, isWritable: false },
+          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+          { pubkey: TOKEN_2022, isSigner: false, isWritable: false },
+        ],
+        data: Buffer.from([1]),
+      }),
+      new TransactionInstruction({
+        programId: TOKEN_2022,
+        keys: [
+          { pubkey: from, isSigner: false, isWritable: true },
+          { pubkey: mint, isSigner: false, isWritable: false },
+          { pubkey: dest, isSigner: false, isWritable: true },
+          { pubkey: owner, isSigner: true, isWritable: false },
+        ],
+        data,
+      }),
+    );
+    const [sig] = await wallet.signAndSendTransactions({ transactions: [tx] });
+    return sig;
+  });
 }
