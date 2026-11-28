@@ -108,3 +108,30 @@ export async function recordResult(opts: {
   }
   return { ok: false, reason: `not confirmed in time (${signature})` };
 }
+
+/**
+ * Devnet only: give a new student wallet a little SOL from the grader so they can pay fees + rent for
+ * claiming (≈0.004 SOL). Judges/testers then don't need a faucet. Never runs on mainnet.
+ */
+export async function sponsorDevnetSol(address: string): Promise<boolean> {
+  if (!solanaConfigured() || !RPC_URL.includes('devnet')) return false;
+  const conn = new Connection(RPC_URL, 'confirmed');
+  const to = new PublicKey(address);
+  if ((await conn.getBalance(to)) >= 10_000_000) return false; // already has ≥ 0.01 SOL
+  const grader = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(Deno.env.get('GRADER_SOLANA_KEYPAIR')!)));
+  const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
+  const tx = new Transaction({ feePayer: grader.publicKey, blockhash, lastValidBlockHeight }).add(
+    SystemProgram.transfer({ fromPubkey: grader.publicKey, toPubkey: to, lamports: 20_000_000 }), // 0.02 SOL
+  );
+  tx.sign(grader);
+  await conn.sendRawTransaction(tx.serialize());
+  return true;
+}
+
+/** Addresses the app needs to claim / verify (empty when Solana isn't configured). */
+export function onchainAddresses(vivaId: string, attemptId: string) {
+  const school = Deno.env.get('VIVA_SCHOOL');
+  if (!school) return {};
+  const viva = vivaAddress(new PublicKey(school), vivaId);
+  return { onchain_viva: viva.toBase58(), onchain_result: resultAddress(viva, attemptId).toBase58() };
+}

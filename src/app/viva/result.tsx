@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { ClaimReward } from '@/components/ClaimReward';
 import { Orb } from '@/components/Orb';
 import { Button, Card, Header, ProgressBar, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { lastResult as r } from '@/data/mock';
@@ -117,13 +118,9 @@ function RealResult({ res }: { res: GradeResult }) {
         </Card>
       ) : null}
 
-      <Row gap={10}>
-        <Button title="Back to home" variant="outline" style={{ flex: 1 }} onPress={() => router.replace('/student/home')} />
-        {/* TODO(solana): call claim_reward instruction on the Viva program */}
-        {reward > 0 ? (
-          <Button title={`Claim ${reward} USDC`} style={{ flex: 1 }} onPress={() => router.push('/student/wallet')} />
-        ) : null}
-      </Row>
+      {reward > 0 ? <ClaimReward reward={reward} viva={res.onchain_viva} result={res.onchain_result} /> : null}
+
+      <Button title="Back to home" variant="outline" onPress={() => router.replace('/student/home')} />
     </Screen>
   );
 }

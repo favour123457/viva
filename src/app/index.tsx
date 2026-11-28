@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Orb } from '@/components/Orb';
 import { Button, Screen, SectionLabel, Txt, type IconName } from '@/components/ui';
-import type { Role } from '@/data/mock';
+import { me, type Role } from '@/data/mock';
+import { ensureStudent } from '@/lib/api';
+import { shortAddress } from '@/lib/solana';
+import { hasSupabase, supabase } from '@/lib/supabase';
+import { connectWallet, getSavedWallet, hasWalletNative } from '@/lib/wallet';
 import { colors } from '@/theme';
 
 const roles: { id: Role; title: string; sub: string; icon: IconName; href: Href }[] = [
@@ -18,8 +22,43 @@ export default function Welcome() {
   const [role, setRole] = useState<Role>('student');
   const selected = roles.find((r) => r.id === role)!;
 
-  // TODO(solana): replace with Mobile Wallet Adapter `transact(... authorize ...)` in src/lib/solana.ts
-  const connect = () => router.replace(selected.href);
+  const [busy, setBusy] = useState(false);
+  const [wallet, setWallet] = useState<string | null>(null);
+  useEffect(() => {
+    getSavedWallet().then((w) => setWallet(w?.address ?? null));
+  }, []);
+
+  const go = () => router.replace(selected.href);
+
+  // Solana Mobile: open the phone's wallet app (Mobile Wallet Adapter). Students also sign a short message
+  // so our server can link the wallet to their account; exam results are then recorded under that wallet.
+  const connect = async () => {
+    if (!hasWalletNative) return go(); // Expo Go / older APK: carry on in demo mode
+    setBusy(true);
+    try {
+      let userId: string | undefined;
+      if (role === 'student' && hasSupabase) {
+        await ensureStudent(me.name);
+        userId = (await supabase.auth.getUser()).data.user?.id;
+      }
+      const w = await connectWallet(userId);
+      setWallet(w.address);
+      go();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const text = /no.*wallet.*found|WALLET_NOT_FOUND/i.test(msg)
+        ? 'No Solana wallet app found. Install Phantom or Solflare (set to Devnet), then try again.'
+        : /declin|reject|cancel/i.test(msg)
+          ? 'You cancelled in the wallet.'
+          : msg;
+      Alert.alert('Wallet not connected', text, [
+        { text: 'Try again', style: 'cancel' },
+        { text: 'Continue without wallet', onPress: go },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Screen style={{ paddingTop: 32, gap: 28, flexGrow: 1 }}>
@@ -55,8 +94,16 @@ export default function Welcome() {
       </View>
 
       <View style={{ marginTop: 'auto', gap: 12 }}>
-        <Button title="Connect Solana wallet" icon="wallet-outline" height={56} onPress={connect} />
-        <Txt size={12} color={colors.muted} style={{ textAlign: 'center' }}>Works with Seeker, Phantom and Solflare</Txt>
+        <Button
+          title={busy ? 'Opening your wallet…' : wallet ? 'Continue with wallet' : 'Connect Solana wallet'}
+          icon="wallet-outline"
+          height={56}
+          disabled={busy}
+          onPress={connect}
+        />
+        <Txt size={12} color={colors.muted} style={{ textAlign: 'center' }}>
+          {wallet ? `Connected: ${shortAddress(wallet)}` : 'Works with Seeker, Phantom and Solflare'}
+        </Txt>
       </View>
     </Screen>
   );

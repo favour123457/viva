@@ -15,6 +15,8 @@ export type GradeResult = {
   title?: string;
   reward_usdc?: number | null;
   onchain_tx?: string | null;
+  onchain_viva?: string; // Viva account on Solana (for claim_reward)
+  onchain_result?: string; // Result account on Solana
 };
 
 const POLL_MS = 4000;

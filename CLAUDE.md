@@ -100,16 +100,24 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
   instruction changes), runs it via `EdgeRuntime.waitUntil` after saving, retries on later calls after 45 s.
   `onchain_tx` = signature, or `result:<address>`. Vivas not on-chain are skipped quietly (still graded).
 - Students without a linked wallet get `student = default pubkey` on-chain (hash verifiable, reward unclaimable).
+- **Solana Mobile (3c):** raw MWA `@solana-mobile/mobile-wallet-adapter-protocol-web3js` 3.x + `@solana/web3.js` **1.x**
+  (npm `latest` is 3.x: keep `^1.99`). `index.js` is the entry (polyfills via require before `expo-router/entry`:
+  get-random-values guarded, Buffer). MWA calls `TurboModuleRegistry.getEnforcing` at import → `src/lib/wallet.ts`
+  requires it lazily behind `hasWalletNative`. `authorize({ chain: 'solana:devnet', identity, auth_token })`;
+  account addresses are base64. Students link wallets by signing a message → `link-wallet` (WebCrypto Ed25519,
+  accepts sig / msg+sig / sig+msg, moves the wallet from an older profile, sponsors 0.02 devnet SOL from the grader).
+  `claimReward` hand-builds claim_reward and reads account bytes at fixed offsets (see comments) — update if the
+  Rust structs change. `grade-viva` returns `onchain_viva` / `onchain_result` for the claim button.
 
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
 1. ElevenLabs voice exam: RN SDK + expo-dev-client, `start-viva` edge function (private agent,
    dynamic variables), `agent/examiner-prompt.md`, real `useVivaSession`, mic permission,
-   anti-cheat signals (answer latency, AppState backgrounding, silence→fluent pattern), EAS dev build. ✅ code (awaiting phone test)
+   anti-cheat signals (answer latency, AppState backgrounding, silence→fluent pattern), EAS dev build. ✅ (tested on phone)
 2. Firecrawl + grading: `crawl-material` (markdown → topics + marking guide), `grade-viva`
    (ElevenLabs transcript → score/breakdown/feedback, SHA-256 canonical transcript, review flag),
    wire TeacherCreate / VivaResult / TeacherClass. ✅ code (awaiting phone test)
-3. Solana (3a program+tests ✅, 3b grade-viva→record_result ✅): Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
+3. Solana (3a program+tests ✅, 3b grade-viva→record_result ✅, 3c MWA connect/link/claim ✅ code): Anchor 0.32 program in `/program` (register_school, add_teacher, create_viva with optional
    USDC escrow PDA, record_result by grader key only, claim_reward once if passed). Devnet deploy,
    grade-viva → record_result, Mobile Wallet Adapter (connect on Welcome, sign claim on Result),
    Token-2022 soulbound badge, VIVA SPL points, Verify screen recomputes hash.

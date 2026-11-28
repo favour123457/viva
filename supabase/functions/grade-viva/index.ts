@@ -16,7 +16,7 @@ import { z } from 'npm:zod@4';
 
 import { askJson } from '../_shared/llm.ts';
 import { fail, json, requireEnv } from '../_shared/http.ts';
-import { recordResult, solanaConfigured } from '../_shared/solana.ts';
+import { onchainAddresses, recordResult, solanaConfigured } from '../_shared/solana.ts';
 import { toTurns, transcriptHash, type Turn } from '../_shared/transcript.ts';
 
 // Supabase's runtime lets work continue after the response is sent
@@ -90,6 +90,7 @@ export default {
       title: viva?.title,
       reward_usdc: viva?.reward_usdc,
       onchain_tx: attempt.onchain_tx,
+      ...(attempt.onchain_tx && viva ? onchainAddresses(viva.id, attemptId) : {}),
     });
     // --- 8. put a graded result on Solana (skips quietly if Solana isn't set up or the viva isn't on-chain) ---
     const recordOnChain = async () => {
