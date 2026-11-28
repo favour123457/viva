@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
 import { Avatar, Button, Card, IconButton, Pill, ProgressBar, Row, Screen, Txt, type IconName } from '@/components/ui';
 import { me, nextViva } from '@/data/mock';
+import { useStudentName } from '@/lib/student';
 import { colors } from '@/theme';
 
 const quick: { label: string; icon: IconName; href: Href }[] = [
@@ -17,13 +18,14 @@ const quick: { label: string; icon: IconName; href: Href }[] = [
 ];
 
 export default function StudentHome() {
+  const student = useStudentName();
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
       <Row>
-        <Avatar initials={me.initials} size={46} bg="#3B1D7A" ring={colors.primaryBright} />
+        <Avatar initials={student.initials} size={46} bg="#3B1D7A" ring={colors.primaryBright} />
         <View style={{ flex: 1 }}>
           <Txt size={13} color={colors.muted}>Good evening</Txt>
-          <Txt size={17} weight="bold">{me.name}</Txt>
+          <Txt size={17} weight="bold">{student.name}</Txt>
         </View>
         <Link href="/student/wallet" asChild>
           <Pressable accessibilityRole="button" accessibilityLabel="Points balance" style={styles.pointsPill}>

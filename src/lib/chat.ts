@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ChatMessage } from '@/data/mock';
-import { me } from '@/data/mock';
 import { ensureStudent } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 
@@ -62,7 +61,7 @@ export function useClassChat(privateWithTeacher: boolean) {
     let cancelled = false;
     (async () => {
       try {
-        await ensureStudent(me.name);
+        await ensureStudent();
         const uid = (await supabase.auth.getUser()).data.user!.id;
         const { data: membership } = await supabase.from('class_members').select('class_id').eq('student_id', uid).limit(1);
         const classId = membership?.[0]?.class_id;

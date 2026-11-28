@@ -3,7 +3,6 @@ import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { me } from '@/data/mock';
 import { callFunction, ensureStudent } from '@/lib/api';
 import type { Line, SessionStatus, VivaOptions as Options, VivaSession } from '@/lib/useVivaSession';
 
@@ -207,7 +206,7 @@ export function useRealVivaSession({ totalQuestions: initialTotal = 4, seconds =
         setMicDenied(true);
         throw new Error('Viva needs your microphone so the examiner can hear your answers.');
       }
-      await ensureStudent(me.name);
+      await ensureStudent();
       const s = await callFunction<StartVivaResponse>('start-viva', vivaId ? { viva_id: vivaId } : {});
       attemptRef.current = s.attempt_id;
       setAttemptId(s.attempt_id);

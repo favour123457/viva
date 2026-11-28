@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileWallet } from '@wallet-ui/react-native-web3js';
-import { router, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Orb } from '@/components/Orb';
 import { Button, Screen, SectionLabel, Txt, type IconName } from '@/components/ui';
-import { me, type Role } from '@/data/mock';
+import { type Role } from '@/data/mock';
 import { ensureStudent } from '@/lib/api';
 import { shortAddress } from '@/lib/solana';
+import { getStudent } from '@/lib/student';
 import { hasSupabase, supabase } from '@/lib/supabase';
 import { connectWallet, getSavedWallet, hasWalletNative } from '@/lib/wallet';
 import { colors } from '@/theme';
@@ -32,9 +33,16 @@ export default function Welcome() {
 
   const go = () => router.replace(selected.href);
 
+  // back from the join screen → carry on with the wallet step
+  const { joined } = useLocalSearchParams<{ joined?: string }>();
+  const connectRef = useRef<() => void>(() => {});
+
+
   // Solana Mobile: open the phone's wallet app (Mobile Wallet Adapter). Students also sign a short message
   // so our server can link the wallet to their account; exam results are then recorded under that wallet.
   const connect = async () => {
+    // students join a class (name + class code) once, before anything else
+    if (role === 'student' && hasSupabase && !(await getStudent())) return router.push('/student/join');
     if (!hasWalletNative) return go(); // Expo Go / older APK: carry on in demo mode
     // already connected + linked on this phone: no need to open the wallet again
     const saved = await getSavedWallet();
@@ -43,7 +51,7 @@ export default function Welcome() {
     try {
       let userId: string | undefined;
       if (role === 'student' && hasSupabase) {
-        await ensureStudent(me.name);
+        await ensureStudent();
         userId = (await supabase.auth.getUser()).data.user?.id;
       }
       const w = await connectWallet(mobileWallet, userId);
@@ -64,6 +72,14 @@ export default function Welcome() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    connectRef.current = connect;
+  });
+  // (after the line above, so connectRef is set when this runs)
+  useEffect(() => {
+    if (joined) connectRef.current();
+  }, [joined]);
 
   return (
     <Screen style={{ paddingTop: 32, gap: 28, flexGrow: 1 }}>
