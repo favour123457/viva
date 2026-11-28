@@ -1,0 +1,1302 @@
+{
+  "address": "7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz",
+  "metadata": {
+    "name": "viva",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Viva: spoken exam results, transcript hashes and USDC rewards on Solana"
+  },
+  "instructions": [
+    {
+      "name": "add_teacher",
+      "docs": [
+        "The school authority approves a teacher wallet."
+      ],
+      "discriminator": [
+        81,
+        215,
+        154,
+        117,
+        205,
+        189,
+        91,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "school"
+        },
+        {
+          "name": "teacher",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  97,
+                  99,
+                  104,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "school"
+              },
+              {
+                "kind": "arg",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "school"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "wallet",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "claim_reward",
+      "docs": [
+        "A student who passed takes their reward from the pool. The Claim receipt PDA is unique per",
+        "(viva, student), so a second claim, even from a retake, fails."
+      ],
+      "discriminator": [
+        149,
+        95,
+        181,
+        242,
+        94,
+        90,
+        158,
+        162
+      ],
+      "accounts": [
+        {
+          "name": "viva",
+          "writable": true,
+          "relations": [
+            "result"
+          ]
+        },
+        {
+          "name": "result",
+          "writable": true
+        },
+        {
+          "name": "claim",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "viva"
+              },
+              {
+                "kind": "account",
+                "path": "student"
+              }
+            ]
+          }
+        },
+        {
+          "name": "student",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "result"
+          ]
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "viva"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "student_tokens",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "student"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_viva",
+      "docs": [
+        "A teacher of the school creates a viva. Rewards are optional: reward_per_pass = 0 means no pool."
+      ],
+      "discriminator": [
+        94,
+        173,
+        155,
+        90,
+        29,
+        58,
+        34,
+        79
+      ],
+      "accounts": [
+        {
+          "name": "school"
+        },
+        {
+          "name": "teacher",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  97,
+                  99,
+                  104,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "school"
+              },
+              {
+                "kind": "account",
+                "path": "teacher_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "viva",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  105,
+                  118,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "school"
+              },
+              {
+                "kind": "arg",
+                "path": "viva_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "teacher_wallet",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "viva_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        },
+        {
+          "name": "pass_mark",
+          "type": "u8"
+        },
+        {
+          "name": "reward_per_pass",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "fund_viva",
+      "docs": [
+        "The teacher puts tokens (USDC) into the viva's escrow pool. The pool is a token account owned",
+        "by the Viva PDA, so only this program can pay out of it, and only to students who passed."
+      ],
+      "discriminator": [
+        39,
+        176,
+        70,
+        119,
+        189,
+        104,
+        62,
+        168
+      ],
+      "accounts": [
+        {
+          "name": "viva",
+          "writable": true
+        },
+        {
+          "name": "teacher",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "viva"
+          ]
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "teacher_tokens",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "The escrow pool: the Viva PDA's associated token account."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "viva"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "One-time setup: the signer becomes admin and names the grader key (the server)."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "grader",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "record_result",
+      "docs": [
+        "Only the grader (our server) can record a result. \"passed\" is decided here, on-chain,",
+        "from the viva's pass mark, so the server can't mark a 40 as a pass."
+      ],
+      "discriminator": [
+        208,
+        243,
+        63,
+        218,
+        63,
+        116,
+        76,
+        80
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "viva",
+          "writable": true
+        },
+        {
+          "name": "result",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  115,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "viva"
+              },
+              {
+                "kind": "arg",
+                "path": "attempt_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "grader",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "attempt_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        },
+        {
+          "name": "student",
+          "type": "pubkey"
+        },
+        {
+          "name": "score",
+          "type": "u8"
+        },
+        {
+          "name": "transcript_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "register_school",
+      "docs": [
+        "Any wallet can register a school; it becomes that school's authority."
+      ],
+      "discriminator": [
+        234,
+        95,
+        176,
+        3,
+        53,
+        211,
+        157,
+        229
+      ],
+      "accounts": [
+        {
+          "name": "school",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  104,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "set_grader",
+      "docs": [
+        "Admin can rotate the grader key (e.g. if the server key leaks)."
+      ],
+      "discriminator": [
+        35,
+        120,
+        139,
+        215,
+        39,
+        178,
+        140,
+        47
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "grader",
+          "type": "pubkey"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Claim",
+      "discriminator": [
+        155,
+        70,
+        22,
+        176,
+        123,
+        215,
+        246,
+        102
+      ]
+    },
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "School",
+      "discriminator": [
+        44,
+        201,
+        32,
+        239,
+        127,
+        232,
+        21,
+        86
+      ]
+    },
+    {
+      "name": "Teacher",
+      "discriminator": [
+        223,
+        31,
+        101,
+        80,
+        157,
+        226,
+        216,
+        113
+      ]
+    },
+    {
+      "name": "Viva",
+      "discriminator": [
+        136,
+        207,
+        91,
+        105,
+        101,
+        239,
+        74,
+        110
+      ]
+    },
+    {
+      "name": "VivaResult",
+      "discriminator": [
+        244,
+        104,
+        0,
+        175,
+        87,
+        33,
+        83,
+        41
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "ResultRecorded",
+      "discriminator": [
+        239,
+        92,
+        133,
+        98,
+        80,
+        25,
+        55,
+        13
+      ]
+    },
+    {
+      "name": "RewardClaimed",
+      "discriminator": [
+        49,
+        28,
+        87,
+        84,
+        158,
+        48,
+        229,
+        175
+      ]
+    },
+    {
+      "name": "SchoolRegistered",
+      "discriminator": [
+        204,
+        69,
+        98,
+        157,
+        2,
+        88,
+        252,
+        20
+      ]
+    },
+    {
+      "name": "TeacherAdded",
+      "discriminator": [
+        216,
+        138,
+        93,
+        189,
+        188,
+        101,
+        174,
+        244
+      ]
+    },
+    {
+      "name": "VivaCreated",
+      "discriminator": [
+        223,
+        88,
+        21,
+        82,
+        110,
+        94,
+        122,
+        89
+      ]
+    },
+    {
+      "name": "VivaFunded",
+      "discriminator": [
+        98,
+        67,
+        196,
+        189,
+        84,
+        65,
+        66,
+        54
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "BadName",
+      "msg": "School name must be 1-64 characters"
+    },
+    {
+      "code": 6001,
+      "name": "BadScore",
+      "msg": "Score / pass mark must be 0-100"
+    },
+    {
+      "code": 6002,
+      "name": "NotTeacher",
+      "msg": "Only an approved teacher of this school can do that"
+    },
+    {
+      "code": 6003,
+      "name": "NotGrader",
+      "msg": "Only the grader key can record results"
+    },
+    {
+      "code": 6004,
+      "name": "NoReward",
+      "msg": "This viva has no reward"
+    },
+    {
+      "code": 6005,
+      "name": "PoolEmpty",
+      "msg": "The reward pool is empty"
+    },
+    {
+      "code": 6006,
+      "name": "WrongMint",
+      "msg": "Wrong token for this viva's pool"
+    },
+    {
+      "code": 6007,
+      "name": "ZeroAmount",
+      "msg": "Amount must be more than zero"
+    },
+    {
+      "code": 6008,
+      "name": "NotYourResult",
+      "msg": "This result belongs to another student"
+    },
+    {
+      "code": 6009,
+      "name": "NotPassed",
+      "msg": "Only passing results can claim a reward"
+    }
+  ],
+  "types": [
+    {
+      "name": "Claim",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "viva",
+            "type": "pubkey"
+          },
+          {
+            "name": "student",
+            "type": "pubkey"
+          },
+          {
+            "name": "result",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "claimed_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "grader",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ResultRecorded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "result",
+            "type": "pubkey"
+          },
+          {
+            "name": "viva",
+            "type": "pubkey"
+          },
+          {
+            "name": "student",
+            "type": "pubkey"
+          },
+          {
+            "name": "score",
+            "type": "u8"
+          },
+          {
+            "name": "passed",
+            "type": "bool"
+          },
+          {
+            "name": "transcript_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RewardClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "viva",
+            "type": "pubkey"
+          },
+          {
+            "name": "student",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "School",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SchoolRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "school",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Teacher",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "school",
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TeacherAdded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "school",
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Viva",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "school",
+            "type": "pubkey"
+          },
+          {
+            "name": "teacher",
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "pass_mark",
+            "type": "u8"
+          },
+          {
+            "name": "reward_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "reward_per_pass",
+            "type": "u64"
+          },
+          {
+            "name": "passed_count",
+            "type": "u32"
+          },
+          {
+            "name": "claimed_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VivaCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "viva",
+            "type": "pubkey"
+          },
+          {
+            "name": "school",
+            "type": "pubkey"
+          },
+          {
+            "name": "teacher",
+            "type": "pubkey"
+          },
+          {
+            "name": "pass_mark",
+            "type": "u8"
+          },
+          {
+            "name": "reward_per_pass",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VivaFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "viva",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VivaResult",
+      "docs": [
+        "Called VivaResult in Rust (Result is taken); it's the \"Result\" account on-chain."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "viva",
+            "type": "pubkey"
+          },
+          {
+            "name": "student",
+            "type": "pubkey"
+          },
+          {
+            "name": "attempt_id",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "score",
+            "type": "u8"
+          },
+          {
+            "name": "passed",
+            "type": "bool"
+          },
+          {
+            "name": "transcript_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "recorded_at",
+            "type": "i64"
+          },
+          {
+            "name": "claimed",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}

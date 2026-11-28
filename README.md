@@ -19,6 +19,27 @@ paid "assignment helpers" make written assessment easy to game.
 
 > 🎬 Demo script: [`docs/demo-script.md`](docs/demo-script.md)
 
+## Submission quick facts
+
+| | |
+|---|---|
+| **Network** | Solana **devnet** |
+| **Program ID** | [`7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz`](https://explorer.solana.com/address/7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz?cluster=devnet) (Anchor 0.32.1) |
+| **Program source / IDL** | [`program/programs/viva/src/lib.rs`](program/programs/viva/src/lib.rs) · [`program/idl/viva.json`](program/idl/viva.json) |
+| **Instructions** | `initialize`, `set_grader`, `register_school`, `add_teacher`, `create_viva`, `fund_viva`, `record_result`, `claim_reward` |
+| **Grader (server signer, public key)** | [`HQr7FW4UELgpbj54WTChFFWmVR4kNR61qujE4JyssMYo`](https://explorer.solana.com/address/HQr7FW4UELgpbj54WTChFFWmVR4kNR61qujE4JyssMYo?cluster=devnet): the only key that can call `record_result` |
+| **App** | Native Android, Expo SDK 58 / React Native 0.88, package `xyz.viva.app` |
+| **Solana Mobile template** | Built on the official [`expo-web3js-minimal`](https://templates.solanamobile.com/templates/mobile/expo-web3js-minimal) template (`npx solana-mobile@latest create`) |
+| **Wallet flow (Mobile Wallet Adapter)** | `@wallet-ui/react-native-web3js`: connect (authorize) → sign a message to link the wallet → `signAndSendTransactions` for **Claim USDC** and **Send VIVA points**. Works with Phantom, Solflare, Seeker wallet |
+| **APK** | See the latest GitHub release / submission link (Android, devnet) |
+| **Demo video** | See the submission page |
+| **Sponsor tech** | Solana · Solana Mobile (MWA) · ElevenLabs Agents · Firecrawl · Supabase · NVIDIA-hosted LLM |
+| **Public verify API** | `POST https://rsjvgrdrfgunfykzymty.supabase.co/functions/v1/verify-result` `{ "attempt_id": "<uuid>" }` (no auth; the app re-hashes the transcript and compares with Solana) |
+
+**Try the wallet flow:** install the APK, set Phantom/Solflare to **Devnet**, open Viva → *Student* → *Continue with
+wallet* (approve + sign the link message). Your wallet receives a little devnet SOL for fees. Pass a viva (≥ the pass
+mark) → **Claim 5 USDC** (devnet test-USDC) → *Verify credential*.
+
 ---
 
 ## What's live (devnet)
