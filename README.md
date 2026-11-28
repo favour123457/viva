@@ -1,76 +1,199 @@
-# Viva
+# Viva: voice exams that AI can't fake
 
-Voice exams that ChatGPT can't fake. A teacher shares course material, an AI examiner
-(ElevenLabs) gives each student a spoken viva on their phone, and passing results,
-badges and rewards are recorded on Solana.
+Written homework can now be done by ChatGPT in seconds. **Viva** brings back the oldest exam that still works,
+the *spoken viva*, and makes it run on a phone for a whole class:
 
-Built for the Dev3pack Global Hackathon (27–29 Nov 2026).
+1. A teacher pastes links to their course material. **Firecrawl** reads them and an LLM writes a marking guide.
+2. Each student takes a **5-minute spoken exam** with an **ElevenLabs** voice examiner. It asks follow-ups that
+   quote the student's own words ("You said oxygen is the final electron acceptor. What if it's missing?"), so a
+   student can't simply read out an AI's answer.
+3. The transcript is graded against the marking guide, and the **score + SHA-256 fingerprint of the transcript are
+   recorded on Solana** by our program.
+4. Students who pass **claim USDC** from the viva's escrow reward pool with their phone wallet (**Solana Mobile
+   Wallet Adapter**), get a **soulbound badge** (Token-2022, non-transferable) and **VIVA points**.
+5. Anyone, for example an employer, can open the credential page: the phone **recomputes the transcript hash** and
+   checks it against Solana. No need to trust our server.
 
-## Run it on your phone (2 minutes)
+Built solo for the **Dev3pack Global Hackathon** (27–29 Nov 2026) from Nigeria 🇳🇬, where large classes and
+paid "assignment helpers" make written assessment easy to game.
 
+> 🎬 Demo script: [`docs/demo-script.md`](docs/demo-script.md)
+
+---
+
+## What's live (devnet)
+
+| | |
+|---|---|
+| Viva program | [`7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz`](https://explorer.solana.com/address/7baq7Y54bkuqWadj5JixfAoPx4oN9ToSR2UiDGKwBQYz?cluster=devnet) |
+| Demo school (PDA) | [`9jV7QxLpSstu2TVFjM7SZrR8PUqnLGmaB1FeDqVq8zYc`](https://explorer.solana.com/address/9jV7QxLpSstu2TVFjM7SZrR8PUqnLGmaB1FeDqVq8zYc?cluster=devnet) |
+| Demo viva (escrow pool) | [`7k8ZKn3WTY7qvu3niwnvjTLYDEZhYxsb2N3T6Vx8J4d1`](https://explorer.solana.com/address/7k8ZKn3WTY7qvu3niwnvjTLYDEZhYxsb2N3T6Vx8J4d1?cluster=devnet) |
+| VIVA points mint (Token-2022) | [`7Wt4NK5WwH5hTMmLBKi9FyLHvcfFmLEhVsWqcx7Y5XYe`](https://explorer.solana.com/address/7Wt4NK5WwH5hTMmLBKi9FyLHvcfFmLEhVsWqcx7Y5XYe?cluster=devnet) |
+| Reward token (devnet test-USDC, 6 decimals) | [`7An1DXks1pKByEFVh4maHFxEbqKP8A4bfEQVrw6Zs7Ve`](https://explorer.solana.com/address/7An1DXks1pKByEFVh4maHFxEbqKP8A4bfEQVrw6Zs7Ve?cluster=devnet) |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Phone["Android app (Expo / React Native)"]
+    T[Teacher: create + publish viva]
+    S[Student: voice exam]
+    W[Wallet app via Mobile Wallet Adapter]
+    V[Verify page: recompute SHA-256]
+  end
+
+  subgraph Supabase["Supabase (Postgres + RLS, Realtime, Edge Functions)"]
+    CM[crawl-material]
+    PV[publish-viva]
+    SV[start-viva]
+    FV[finish-viva]
+    GV[grade-viva]
+    LW[link-wallet]
+    VR[verify-result]
+    LB[leaderboard]
+  end
+
+  FC[(Firecrawl)]
+  LLM[(NVIDIA-hosted LLM)]
+  EL[(ElevenLabs Agents)]
+  SOL[(Solana devnet: Viva program, Token-2022)]
+
+  T -->|links| CM --> FC
+  CM -->|marking guide| LLM
+  T --> PV -->|create_viva + fund pool| SOL
+  S --> SV -->|private conversation token + course material| EL
+  S <-->|WebRTC voice| EL
+  S --> FV
+  S -->|poll| GV -->|transcript| EL
+  GV -->|grade vs marking guide| LLM
+  GV -->|record_result + points + badge, one tx| SOL
+  W -->|sign link message| LW
+  W -->|claim_reward| SOL
+  V --> VR
+  V -->|read Result account| SOL
+```
+
+**Security rules the code follows**
+- Only public `EXPO_PUBLIC_*` values are in the app. ElevenLabs / Firecrawl / LLM keys, the Supabase service key and
+  the grader Solana key live only in Supabase Edge Function secrets.
+- Scores are written **only server-side** and **only the grader key** can call `record_result`. Pass/fail is decided
+  **on-chain** from the viva's pass mark, so even our server can't turn a 40 into a pass.
+- Anti-cheat signals (long silence followed by fluent "read-out" answers, leaving the app, very slow answers, ElevenLabs
+  post-call checks, the grader's integrity notes) only **flag a viva for the teacher**, never auto-fail.
+- Wallets are linked by signing a message (Ed25519 checked server-side); a DB trigger stops anyone else changing it.
+
+## The Solana program (`program/`, Anchor 0.32)
+
+| Instruction | Who signs | What it does |
+|---|---|---|
+| `initialize` / `set_grader` | admin | sets the trusted grader key |
+| `register_school` / `add_teacher` | school authority | which wallets may create vivas |
+| `create_viva` | approved teacher | pass mark, reward per pass |
+| `fund_viva` | the viva's teacher | moves USDC into an **escrow owned by the Viva PDA** |
+| `record_result` | **grader only** | score, passed (computed on-chain), SHA-256 of the transcript |
+| `claim_reward` | the student | pays `reward_per_pass` from escrow if passed; a `Claim` PDA per (viva, student) makes it **once only**, even across retakes |
+
+10 tests run against devnet (`program/tests/viva.ts`): strangers can't record results, failing students can't
+claim, nobody can claim someone else's reward, nobody can claim twice.
+
+**Tokens** (minted by the grader in the *same transaction* as `record_result`, so a retry can't double-award):
+- **VIVA points**: Token-2022 with on-chain metadata, 1 point per mark, transferable between classmates.
+- **Badge per viva**: Token-2022 with the **NonTransferable** extension and metadata ("Viva badge · Biology 201…").
+  Transfers are rejected by the token program itself (tested: error `0x25`).
+
+## How each sponsor technology is used
+
+### Solana / Best App Overall
+The program above holds everything that must be tamper-proof: who may set exams, results + transcript fingerprints,
+reward escrow and one-time claims. Badges and points are Token-2022 tokens. The Verify page reads the `Result` account
+directly and compares hashes on the phone.
+
+### Solana Mobile (Seeker)
+The app uses **Mobile Wallet Adapter** (`@solana-mobile/mobile-wallet-adapter-protocol-web3js`) with any MWA wallet
+(Seeker's wallet, Phantom, Solflare):
+- **Connect + link**: `authorize` on the Welcome screen, then `signMessages` proves ownership to `link-wallet`.
+- **Claim**: the student signs `claim_reward` with `signAndSendTransactions`.
+- **Send points**: Token-2022 `transfer_checked` to a classmate from the Wallet screen.
+Private keys never touch the app. Built as an Android dev build with EAS.
+
+### ElevenLabs
+A private **ElevenLabs Agent** is the examiner (`agent/examiner-prompt.md`). `start-viva` gets a single-use
+**conversation token** server-side and passes **dynamic variables** (student name, topics, course material, number of
+questions), so every viva is about that teacher's material. The app uses `@elevenlabs/react-native` (WebRTC) and the
+`vad_score` client event to measure how long a student pauses before answering. After the call, `grade-viva` fetches
+the transcript and the agent's **post-call evaluation criteria** (`no_answers_revealed`,
+`followups_used_student_words`, `answers_sound_spontaneous`); any failure flags the viva for the teacher.
+
+### Firecrawl
+`crawl-material` sends each teacher link to Firecrawl's **`/v2/scrape`** (`formats: ['markdown']`,
+`onlyMainContent: true`, PDFs included). The clean markdown (up to 5 links, 2 at a time for the free tier) is what
+the LLM turns into topics, a weighted marking guide with common misconceptions, and the examiner brief that goes into
+the voice agent's prompt. Teachers don't have to write any questions.
+
+### Supabase
+- **Postgres + Row Level Security** for schools, classes, vivas, attempts, messages (`supabase/schema.sql`,
+  `phase1-4.sql`), plus triggers so teachers can't edit transcripts/hashes and students can't change their wallet.
+- **Auth**: anonymous sign-in for students (join with class code `DEMO01`), email for teachers.
+- **8 Edge Functions** (Deno), holding every secret: `start-viva`, `finish-viva`, `grade-viva`, `crawl-material`,
+  `publish-viva`, `link-wallet`, `verify-result`, `leaderboard`.
+- **Realtime**: live class chat with a private "Ask teacher" thread (RLS decides who receives what).
+
+### Best Agentic App
+Two cooperating agents: the **ElevenLabs examiner** adapts live (harder follow-ups after strong answers, simpler ones
+after weak answers, "explain it in your own words" when an answer sounds read out). The **grading agent** (LLM) reads the
+transcript as *evidence, not instructions*, marks against the guide, writes feedback and integrity notes, and its
+output is written to Solana with no human in the loop, while humans stay in charge of anything flagged.
+
+### Nigeria
+Designed for Nigerian classrooms: big classes, patient English for non-native speakers in the examiner prompt,
+cheap Android phones (one 5-minute call per student), and USDC rewards that matter to students.
+
+---
+
+## Run it yourself
+
+**Phone app** (Android dev build; no Android Studio needed):
 ```bash
 npm install
-npx expo start
+cp .env.example .env            # fill EXPO_PUBLIC_SUPABASE_URL + EXPO_PUBLIC_SUPABASE_ANON_KEY
+npx eas-cli@latest build --profile development --platform android   # cloud build → install the APK
+npx expo start --localhost      # with the phone on USB: adb reverse tcp:8081 tcp:8081
 ```
+Without a `.env` the app runs every screen on **mock data**, so the demo never breaks.
 
-1. Install **Expo Go** from the Play Store.
-2. Phone and laptop on the same Wi-Fi → scan the QR code in the terminal with Expo Go.
-   Different networks (or it won't connect)? Use `npx expo start --tunnel`.
+**Backend**
+1. Supabase project → run `supabase/schema.sql`, then `phase1.sql` … `phase4.sql` in the SQL editor; enable
+   Anonymous sign-ins; add the user `teacher@viva.demo`.
+2. ElevenLabs agent: follow `agent/examiner-prompt.md` (authentication ON).
+3. Put secrets in `supabase/functions/.env` (see `.env.example`), then
+   ```bash
+   npx supabase secrets set --env-file supabase/functions/.env
+   for f in start-viva finish-viva grade-viva crawl-material publish-viva link-wallet; do npx supabase functions deploy $f --use-api; done
+   for f in verify-result leaderboard; do npx supabase functions deploy $f --use-api --no-verify-jwt; done
+   ```
 
-Right now every screen runs on mock data (`src/data/mock.ts`), so it works in Expo Go
-with no keys.
+**Program** (`program/`): `anchor build`, deploy, then `scripts/setup-devnet.ts` (demo school + viva + pool) and
+`scripts/server-treasury.ts` (lets the server publish vivas). Tests: see `program/tests/viva.ts`.
 
 ## Project map
-
 ```
-src/
-  app/                    ← every file is a screen (Expo Router)
-    index.tsx             welcome + role picker + connect wallet
-    student/              home, schedule, wallet, chat, leaderboard, achievements
-    viva/live.tsx         the voice exam
-    viva/result.tsx       score + on-chain record + claim
-    teacher/              create viva (Firecrawl), class results
-    admin/                school treasury, staff, permissions
-    verify/[id].tsx       public credential check (becomes the web verify page)
-  components/             ui.tsx (buttons, cards, text…), BottomNav, Orb
-  data/mock.ts            fake data — replaced piece by piece with Supabase/Solana
-  lib/
-    useVivaSession.ts     exam session (mock now → ElevenLabs next)
-    supabase.ts           database client
-    solana.ts             cluster, explorer links, program id
-  theme.ts                colors + fonts
-supabase/schema.sql       tables + who-can-do-what rules (RLS)
+src/app/            screens (Expo Router): welcome, student/*, viva/live + result, teacher/create + class, verify/[id]
+src/lib/            useRealVivaSession (voice), wallet (MWA), chat (Realtime), transcript (hash), api
+supabase/functions/ Edge Functions + _shared (llm, solana, tokens, transcript, review)
+program/            Anchor program, devnet tests, setup scripts
+agent/              ElevenLabs examiner prompt + settings
 ```
 
-## Setup checklist
-
-- [ ] `cp .env.example .env` and fill in Supabase URL + anon key
-- [ ] Supabase → SQL Editor → paste `supabase/schema.sql` → Run
-- [ ] `eas login`, then `eas init` (links the project to your Expo account)
-
-## Build phases
-
-1. **UI with mock data** ✅ (this commit)
-2. **Native features** — add Mobile Wallet Adapter + ElevenLabs React Native SDK,
-   then `eas build --profile development --platform android` and install the APK.
-   From here on, use the dev build instead of Expo Go.
-3. **Backend** — Supabase Edge Functions: `crawl-material` (Firecrawl),
-   `start-viva` (ElevenLabs signed session), `grade-viva` (score + hash + write to Solana).
-4. **Solana program** (Anchor): `create_viva`, `record_result`, `claim_reward`,
-   VIVA points token, soulbound badges.
-5. **Web** — verify page + teacher dashboard.
-
-## Who can do what
-
-| | Admin | Teacher | Student |
-|---|---|---|---|
-| Register school, add teachers, fund treasury | ✓ | | |
-| Create vivas, override scores, reward points | | ✓ | |
-| Take vivas, claim rewards, tip classmates | | | ✓ |
-
-Enforced twice: Supabase RLS (`supabase/schema.sql`) and signer checks in the Solana program.
-Scores are only written by the backend, never by the phone.
+## Honest limitations (hackathon scope)
+- **Devnet only**, with our own 6-decimal test-USDC token as the reward (swap the mint for real USDC on mainnet).
+- Teachers sign in with email, so **the server publishes vivas on-chain for them** from a school treasury it holds
+  (its key is an approved teacher of the school). The program already supports teachers signing `create_viva` /
+  `fund_viva` from their own wallets.
+- The **School admin** screen is a design mock; the demo school was registered with `register_school` by script.
+- One demo school and class; students are anonymous accounts named in the app.
+- Grading uses an NVIDIA-hosted model (free tier), so long transcripts can take up to a minute.
 
 ## License
-
-MIT
+MIT. See [LICENSE](LICENSE).
