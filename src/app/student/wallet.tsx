@@ -9,7 +9,7 @@ import { explorerUrl, shortAddress } from '@/lib/solana';
 import { hasSupabase, supabase } from '@/lib/supabase';
 import { useLoader } from '@/lib/vivaData';
 import { useMobileWallet } from '@wallet-ui/react-native-web3js';
-import { getSavedWallet, hasWalletNative, loadHoldings, sendPoints, type Holdings } from '@/lib/wallet';
+import { getSavedWallet, hasWalletNative, loadHoldings, sendPoints, sendTestTransaction, type Holdings } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
 /** Real on-chain wallet when a wallet is connected (new APK + .env); otherwise the original demo screen. */
@@ -60,6 +60,7 @@ function LiveWallet({ address }: { address: string }) {
   const h = data?.holdings;
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
+      {__DEV__ ? <DevTestTransaction /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt size={24} weight="extrabold">Wallet</Txt>
         <Pressable accessibilityRole="link" style={styles.addr} onPress={() => WebBrowser.openBrowserAsync(explorerUrl(address))}>
@@ -128,7 +129,40 @@ function LiveWallet({ address }: { address: string }) {
           onPress={send}
         />
       </Card>
+
     </Screen>
+  );
+}
+
+/** DEV ONLY: checks the Mobile Wallet Adapter sign + send flow (same path as Claim) with a memo transaction. */
+function DevTestTransaction() {
+  const wallet = useMobileWallet();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const sig = await sendTestTransaction(wallet);
+      setResult({ ok: true, text: 'Signed in your wallet and confirmed on devnet ✓', sig });
+    } catch (e) {
+      console.warn('test transaction failed', e, (e as Error)?.stack);
+      setResult({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card style={{ gap: 10, borderStyle: 'dashed' }}>
+      <Txt size={12} weight="bold" color={colors.gold}>DEV TEST (not in the real app)</Txt>
+      <Button title={busy ? 'Waiting for your wallet…' : 'Test wallet transaction'} icon="flask-outline" height={48} disabled={busy} onPress={run} />
+      {result ? <Txt size={13} color={result.ok ? colors.success : colors.danger}>{result.text}</Txt> : null}
+      {result?.sig ? (
+        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(explorerUrl(result.sig, 'tx'))}>
+          <Txt size={13} weight="semibold" color={colors.success}>View on Solana Explorer →</Txt>
+        </Pressable>
+      ) : null}
+    </Card>
   );
 }
 
@@ -142,6 +176,7 @@ function MockWallet() {
 
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
+      {__DEV__ ? <DevTestTransaction /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt size={24} weight="extrabold">Wallet</Txt>
         <View style={styles.addr}><Txt size={13} color={colors.textSoft} style={{ fontFamily: 'monospace' }}>{me.wallet}</Txt></View>

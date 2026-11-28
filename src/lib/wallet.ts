@@ -12,6 +12,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Connection, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
+import { createMemoInstruction } from '@solana/spl-memo';
 import type { useMobileWallet } from '@wallet-ui/react-native-web3js';
 import { Buffer } from 'buffer';
 import { NativeModules, TurboModuleRegistry } from 'react-native';
@@ -51,10 +52,18 @@ function assertWallet() {
   if (!hasWalletNative) throw new Error('This build of the app has no wallet support. Install the latest APK.');
 }
 
-/** the connected account, connecting first if needed */
+/**
+ * The wallet address to build the transaction for. Uses the remembered account (wallet-ui caches the MWA
+ * authorization) or the wallet linked on this phone, so the wallet app opens ONCE (to sign), not twice
+ * (connect + sign). Only connects first if this phone has never connected.
+ */
 async function currentAddress(wallet: MobileWallet) {
-  const account = wallet.account ?? (await wallet.connect());
-  return account.address;
+  // new PublicKey(...): wallet-ui's cache restores `account.address` as a plain base58 string after an app
+  // restart (its JSON reviver only rebuilds `publicKey`), and web3.js then crashes on `.equals`.
+  if (wallet.account) return new PublicKey(wallet.account.address);
+  const saved = await getSavedWallet();
+  if (saved?.address) return new PublicKey(saved.address);
+  return (await wallet.connect()).address;
 }
 
 /** sign + send through the wallet app, then wait for confirmation (poll; ~30 s) */
@@ -62,12 +71,19 @@ async function signAndSend(wallet: MobileWallet, conn: Connection, build: (block
   const { context, value } = await conn.getLatestBlockhashAndContext('confirmed');
   const tx = build(value.blockhash, value.lastValidBlockHeight);
   const signature = await wallet.signAndSendTransactions(tx, context.slot);
-  for (let i = 0; i < 20; i++) {
-    const { value: statuses } = await conn.getSignatureStatuses([signature]);
-    const s = statuses[0];
+  // The wallet has already sent it. Android blocks our app's network while the wallet app is in front, so the
+  // first checks right after coming back can fail (DNS/fetch errors): keep asking instead of giving up.
+  for (let i = 0; i < 25; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    let s;
+    try {
+      s = (await conn.getSignatureStatuses([signature])).value[0];
+    } catch (e) {
+      console.warn('confirmation check failed, retrying', e instanceof Error ? e.message : e);
+      continue;
+    }
     if (s?.err) throw new Error(`Transaction failed on-chain: ${JSON.stringify(s.err)}`);
     if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') return signature;
-    await new Promise((r) => setTimeout(r, 1500));
   }
   return signature; // sent; explorer will show the final state
 }
@@ -80,7 +96,7 @@ export async function connectWallet(wallet: MobileWallet, linkToUserId?: string)
   assertWallet();
   // 1. approve the app in the wallet
   const account = await wallet.connect();
-  const address = account.address.toBase58();
+  const address = new PublicKey(account.address).toBase58(); // see currentAddress: may be a string
   const saved = await getSavedWallet();
   let linked = saved?.address === address && !!saved?.linked;
   let funded: boolean | undefined;
@@ -257,6 +273,21 @@ export async function sendPoints(wallet: MobileWallet, to: string, amount: numbe
         ],
         data,
       }),
+    ),
+  );
+}
+
+/**
+ * DEV ONLY (Wallet screen, __DEV__): a tiny memo transaction that goes through exactly the same
+ * sign-and-send path as claimReward, to check the wallet flow without needing a passed viva.
+ */
+export async function sendTestTransaction(wallet: MobileWallet): Promise<string> {
+  assertWallet();
+  const conn = connection();
+  const owner = await currentAddress(wallet);
+  return signAndSend(wallet, conn, (blockhash, lastValidBlockHeight) =>
+    new Transaction({ feePayer: owner, blockhash, lastValidBlockHeight }).add(
+      createMemoInstruction(`Viva wallet test ${new Date().toISOString()}`, [owner]),
     ),
   );
 }
