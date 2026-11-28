@@ -9,6 +9,7 @@ import { Button, Screen, SectionLabel, Txt, type IconName } from '@/components/u
 import { type Role } from '@/data/mock';
 import { ensureStudent } from '@/lib/api';
 import { shortAddress } from '@/lib/solana';
+import { hasSeenOnboarding } from '@/lib/onboarding';
 import { getStudent } from '@/lib/student';
 import { hasSupabase, supabase } from '@/lib/supabase';
 import { connectWallet, getSavedWallet, hasWalletNative } from '@/lib/wallet';
@@ -29,6 +30,10 @@ export default function Welcome() {
   const [wallet, setWallet] = useState<string | null>(null);
   useEffect(() => {
     getSavedWallet().then((w) => setWallet(w?.address ?? null));
+    // first time on this phone: the welcome slideshow
+    hasSeenOnboarding().then((seen) => {
+      if (!seen) router.replace('/onboarding');
+    });
   }, []);
 
   const go = () => router.replace(selected.href);
@@ -125,6 +130,9 @@ export default function Welcome() {
         <Txt size={12} color={colors.muted} style={{ textAlign: 'center' }}>
           {wallet ? `Connected: ${shortAddress(wallet)}` : 'Works with Seeker, Phantom and Solflare'}
         </Txt>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/onboarding')} hitSlop={8}>
+          <Txt size={13} weight="semibold" color={colors.primarySoft} style={{ textAlign: 'center' }}>What is Viva?</Txt>
+        </Pressable>
       </View>
     </Screen>
   );

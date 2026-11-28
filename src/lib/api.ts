@@ -47,13 +47,67 @@ export async function currentRole(): Promise<'student' | 'teacher' | 'admin' | n
   return profile?.role ?? null;
 }
 
-/** Teacher sign-in (email + password, created in Supabase → Authentication). Phase 3 → wallet sign-in. */
-export async function signInTeacher(email: string, password: string) {
+/** Staff (teacher / school admin) sign-in with email + password. Their role comes from their profile. */
+export async function signInStaff(email: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
   if (error) throw new Error(error.message);
-  const role = await currentRole();
-  if (role !== 'teacher' && role !== 'admin') {
-    await supabase.auth.signOut();
-    throw new Error('This account is not a teacher.');
-  }
 }
+
+/**
+ * Create a staff account. Returns false when Supabase wants the email confirmed first
+ * (Authentication → Email → "Confirm email" is on): the user signs in after clicking the link.
+ */
+export async function signUpStaff(email: string, password: string, fullName: string): Promise<boolean> {
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim(),
+    password,
+    options: { data: { full_name: fullName.trim() } },
+  });
+  if (error) throw new Error(error.message);
+  return !!data.session;
+}
+
+export type StaffState = {
+  userId: string;
+  email: string;
+  name: string | null;
+  role: 'student' | 'teacher' | 'admin' | null;
+  schoolId: string | null;
+  classCount: number;
+};
+
+/** Where a signed-in staff member is in onboarding (null = not signed in with an email account). */
+export async function loadStaffState(): Promise<StaffState | null> {
+  const { data } = await supabase.auth.getUser();
+  const user = data.user;
+  if (!user || user.is_anonymous) return null;
+  const { data: profile } = await supabase.from('profiles').select('full_name, role, school_id').eq('id', user.id).maybeSingle();
+  const { count } = await supabase.from('classes').select('id', { count: 'exact', head: true }).eq('teacher_id', user.id);
+  return {
+    userId: user.id,
+    email: user.email ?? '',
+    name: profile?.full_name ?? (user.user_metadata?.full_name as string | undefined) ?? null,
+    role: profile?.role ?? null,
+    schoolId: profile?.school_id ?? null,
+    classCount: count ?? 0,
+  };
+}
+
+export async function joinSchool(code: string, name: string) {
+  const { error } = await supabase.rpc('join_school', { code: code.trim().toUpperCase(), teacher_name: name.trim() });
+  if (error) throw new Error(error.message);
+}
+
+export async function registerSchool(schoolName: string, adminName: string): Promise<{ school_id: string; teacher_code: string }> {
+  const { data, error } = await supabase.rpc('register_school', { school_name: schoolName.trim(), admin_name: adminName.trim() });
+  if (error) throw new Error(error.message);
+  return (data as { school_id: string; teacher_code: string }[])[0];
+}
+
+export async function createClass(name: string): Promise<{ class_id: string; join_code: string }> {
+  const { data, error } = await supabase.rpc('create_class', { class_name: name.trim() });
+  if (error) throw new Error(error.message);
+  return (data as { class_id: string; join_code: string }[])[0];
+}
+
+export const signOut = () => supabase.auth.signOut();
