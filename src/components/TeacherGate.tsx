@@ -1,3 +1,4 @@
+import { useMobileWallet } from '@wallet-ui/react-native-web3js';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
@@ -13,6 +14,7 @@ import {
   type StaffState,
 } from '@/lib/api';
 import { hasSupabase } from '@/lib/supabase';
+import { hasWalletNative, signInWithWallet } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
 type Step = 'checking' | 'auth' | 'school' | 'class' | 'created' | 'in';
@@ -86,6 +88,20 @@ function AuthCard({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const mobileWallet = useMobileWallet();
+
+  const withWallet = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await signInWithWallet(mobileWallet);
+      onDone();
+    } catch (e) {
+      setError(friendly(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async () => {
     setError(null);
@@ -115,6 +131,13 @@ function AuthCard({ onDone }: { onDone: () => void }) {
 
   return (
     <Card style={{ gap: 12 }}>
+      {hasWalletNative ? (
+        <>
+          <Txt size={16} weight="bold">Teacher & school admin</Txt>
+          <Button title={busy ? 'Opening your wallet…' : 'Continue with wallet'} icon="wallet-outline" disabled={busy} onPress={withWallet} />
+          <Txt size={12} color={colors.muted} style={{ textAlign: 'center' }}>Your wallet is your account. No password. Or use email:</Txt>
+        </>
+      ) : null}
       <View style={styles.tabs}>
         {(['signin', 'signup'] as const).map((m) => (
           <Pressable
@@ -313,6 +336,8 @@ function friendly(e: unknown) {
   if (/invalid login credentials/i.test(msg)) return 'Wrong email or password.';
   if (/email not confirmed/i.test(msg)) return 'Confirm your email first: open the link we sent you.';
   if (/already registered/i.test(msg)) return 'This email already has an account. Sign in instead.';
+  if (/declin|reject|cancel/i.test(msg)) return 'You cancelled in the wallet.';
+  if (/no.*wallet.*found|WALLET_NOT_FOUND/i.test(msg)) return 'No Solana wallet app found. Install Phantom or Solflare, or use email.';
   return msg;
 }
 

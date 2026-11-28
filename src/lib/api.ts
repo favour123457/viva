@@ -13,10 +13,14 @@ export async function ensureStudent(name?: string, classCode?: string) {
   const code = (classCode ?? saved?.classCode ?? DEMO_CLASS_CODE).trim().toUpperCase();
   const { data } = await supabase.auth.getSession();
   let signedIn = !!data.session;
-  // A teacher signed in on this (demo) phone must not take the exam as themselves.
+  // A teacher / admin signed in on this (shared) phone must not take the exam as themselves.
+  // Students who signed in with their wallet stay signed in.
   if (data.session && !data.session.user.is_anonymous) {
-    await supabase.auth.signOut();
-    signedIn = false;
+    const { data: p } = await supabase.from('profiles').select('role').eq('id', data.session.user.id).maybeSingle();
+    if (p?.role === 'teacher' || p?.role === 'admin') {
+      await supabase.auth.signOut();
+      signedIn = false;
+    }
   }
   if (!signedIn) {
     const { error } = await supabase.auth.signInAnonymously();

@@ -11,8 +11,8 @@ import { ensureStudent } from '@/lib/api';
 import { shortAddress } from '@/lib/solana';
 import { hasSeenOnboarding } from '@/lib/onboarding';
 import { getStudent } from '@/lib/student';
-import { hasSupabase, supabase } from '@/lib/supabase';
-import { connectWallet, getSavedWallet, hasWalletNative } from '@/lib/wallet';
+import { hasSupabase } from '@/lib/supabase';
+import { connectWallet, getSavedWallet, hasWalletNative, linkSignedInWallet, sessionWallet, signInWithWallet } from '@/lib/wallet';
 import { colors } from '@/theme';
 
 const roles: { id: Role; title: string; sub: string; icon: IconName; href: Href }[] = [
@@ -37,30 +37,53 @@ export default function Welcome() {
   }, []);
 
   const go = () => router.replace(selected.href);
+  // no wallet: students still join their class (anonymous account), teachers sign in with email
+  const withoutWallet = async () => {
+    if (role === 'student' && hasSupabase && !(await getStudent())) return router.push('/student/join');
+    go();
+  };
 
   // back from the join screen → carry on with the wallet step
   const { joined } = useLocalSearchParams<{ joined?: string }>();
   const connectRef = useRef<() => void>(() => {});
 
 
-  // Solana Mobile: open the phone's wallet app (Mobile Wallet Adapter). Students also sign a short message
-  // so our server can link the wallet to their account; exam results are then recorded under that wallet.
+  // Solana Mobile: the wallet IS the account. Mobile Wallet Adapter opens the wallet app, which signs a
+  // "Sign in with Solana" message; Supabase checks it and opens (or creates) this wallet's Viva account.
+  // Students then join their class once, and the server records their exam results under this wallet.
   const connect = async () => {
-    // students join a class (name + class code) once, before anything else
-    if (role === 'student' && hasSupabase && !(await getStudent())) return router.push('/student/join');
     if (!hasWalletNative) return go(); // Expo Go / older APK: carry on in demo mode
-    // already connected + linked on this phone: no need to open the wallet again
-    const saved = await getSavedWallet();
-    if (saved?.linked && (role !== 'student' || hasSupabase)) return go();
+    if (!hasSupabase) {
+      // demo mode (no backend): just show the wallet connection
+      setBusy(true);
+      try {
+        const w = await connectWallet(mobileWallet);
+        setWallet(w.address);
+      } catch {
+        // ignore: demo carries on without a wallet
+      } finally {
+        setBusy(false);
+      }
+      return go();
+    }
     setBusy(true);
     try {
-      let userId: string | undefined;
-      if (role === 'student' && hasSupabase) {
+      // 1. signed in with this wallet already? otherwise sign in (one trip to the wallet app)
+      let address = await sessionWallet();
+      if (!address) address = (await signInWithWallet(mobileWallet)).address;
+      setWallet(address);
+
+      if (role === 'student') {
+        // 2. first time: name + class code
+        if (!(await getStudent())) {
+          setBusy(false);
+          return router.push('/student/join');
+        }
         await ensureStudent();
-        userId = (await supabase.auth.getUser()).data.user?.id;
+        // 3. results + rewards go to this wallet
+        const saved = await getSavedWallet();
+        if (!saved?.linked) await linkSignedInWallet(address);
       }
-      const w = await connectWallet(mobileWallet, userId);
-      setWallet(w.address);
       go();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -71,7 +94,7 @@ export default function Welcome() {
           : msg;
       Alert.alert('Wallet not connected', text, [
         { text: 'Try again', style: 'cancel' },
-        { text: 'Continue without wallet', onPress: go },
+        { text: 'Continue without wallet', onPress: withoutWallet },
       ]);
     } finally {
       setBusy(false);

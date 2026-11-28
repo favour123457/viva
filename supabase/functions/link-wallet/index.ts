@@ -33,15 +33,29 @@ export default {
     if (!userId) return fail('Not signed in', 401);
 
     const body = await req.json().catch(() => ({}));
-    const { address, message, signature } = body as Record<string, unknown>;
-    if (typeof address !== 'string' || typeof message !== 'string' || typeof signature !== 'string') {
-      return fail('address, message and signature are required');
-    }
+    const { address, message, signature, via } = body as Record<string, unknown>;
+    if (typeof address !== 'string') return fail('address is required');
     let pubkey: PublicKey;
     try {
       pubkey = new PublicKey(address);
     } catch {
       return fail('Not a Solana address');
+    }
+
+    if (via === 'web3') {
+      // The account itself was created by "Sign in with Solana" (Supabase Auth checked the wallet's signature),
+      // so its web3 identity already proves it owns `address`: no second signature needed.
+      const { data: u, error: uErr } = await ctx.supabaseAdmin.auth.admin.getUserById(userId);
+      if (uErr || !u?.user) return fail('Account not found', 404);
+      const web3 = (u.user.identities ?? []).filter((i) => i.provider === 'web3');
+      if (!web3.length || !JSON.stringify(web3).includes(pubkey.toBase58())) {
+        return fail('This account did not sign in with that wallet', 403);
+      }
+      return await saveWallet(ctx.supabaseAdmin, userId, pubkey.toBase58());
+    }
+
+    if (typeof message !== 'string' || typeof signature !== 'string') {
+      return fail('address, message and signature are required');
     }
 
     // the message must be for THIS user and THIS wallet, and recent (so an old signature can't be replayed)
@@ -58,18 +72,23 @@ export default {
       return fail('Wallet signature is not valid', 401);
     }
 
-    // one wallet ↔ one account: proven ownership moves it from an older account (e.g. after a reinstall)
-    const db = ctx.supabaseAdmin;
-    await db.from('profiles').update({ wallet: null }).eq('wallet', address).neq('id', userId);
-    const { error } = await db.from('profiles').update({ wallet: address }).eq('id', userId);
-    if (error) return fail(error.message, 500);
-
-    let funded = false;
-    try {
-      funded = await sponsorDevnetSol(address);
-    } catch (e) {
-      console.warn('devnet sponsor failed', e instanceof Error ? e.message : e);
-    }
-    return json({ wallet: address, funded });
+    return await saveWallet(ctx.supabaseAdmin, userId, address);
   }),
 };
+
+// one wallet ↔ one account: proven ownership moves it from an older account (e.g. after a reinstall)
+// deno-lint-ignore no-explicit-any
+async function saveWallet(db: any, userId: string, address: string) {
+  await db.from('profiles').update({ wallet: null }).eq('wallet', address).neq('id', userId);
+  const { data, error } = await db.from('profiles').update({ wallet: address }).eq('id', userId).select('id');
+  if (error) return fail(error.message, 500);
+  if (!data?.length) return fail('Join a class first, then link your wallet', 409);
+
+  let funded = false;
+  try {
+    funded = await sponsorDevnetSol(address);
+  } catch (e) {
+    console.warn('devnet sponsor failed', e instanceof Error ? e.message : e);
+  }
+  return json({ wallet: address, funded });
+}

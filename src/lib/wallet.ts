@@ -18,6 +18,7 @@ import { Buffer } from 'buffer';
 import { NativeModules, TurboModuleRegistry } from 'react-native';
 
 import { callFunction } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
 import { RPC_URL, VIVA_PROGRAM_ID } from '@/lib/solana';
 
 /** false in builds without the MWA native module (e.g. web): screens fall back to demo mode */
@@ -290,4 +291,57 @@ export async function sendTestTransaction(wallet: MobileWallet): Promise<string>
       createMemoInstruction(`Viva wallet test ${new Date().toISOString()}`, [owner]),
     ),
   );
+}
+
+// ---------- Sign in with Solana (the wallet IS the account) ----------
+
+/** Must be listed in Supabase → Authentication → URL Configuration → Redirect URLs. */
+const SIWS_DOMAIN = 'viva.app';
+const SIWS_URI = 'https://viva.app';
+
+/**
+ * Create or open the Viva account that belongs to this wallet: the wallet signs a standard "Sign in with Solana"
+ * message (Mobile Wallet Adapter) and Supabase Auth checks the signature (Web3 provider). No email or password.
+ */
+export async function signInWithWallet(wallet: MobileWallet): Promise<SavedWallet> {
+  assertWallet();
+  const address = (wallet.account ? new PublicKey(wallet.account.address) : (await wallet.connect()).address).toString();
+  const pk = new PublicKey(address).toBase58();
+  const message = [
+    `${SIWS_DOMAIN} wants you to sign in with your Solana account:`,
+    pk,
+    '',
+    'Sign in to Viva: voice exams with results on Solana.',
+    '',
+    'Version: 1',
+    `URI: ${SIWS_URI}`,
+    `Issued At: ${new Date().toISOString()}`,
+  ].join('\n');
+  const signature = await wallet.signMessages(new TextEncoder().encode(message));
+  const { error } = await supabase.auth.signInWithWeb3({ chain: 'solana', message, signature });
+  if (error) {
+    if (/provider is disabled/i.test(error.message)) throw new Error('Wallet sign-in is not switched on for this Viva server yet.');
+    throw new Error(error.message);
+  }
+  const saved = await getSavedWallet();
+  const w: SavedWallet = { address: pk, linked: saved?.address === pk && !!saved?.linked };
+  await saveWallet(w);
+  return w;
+}
+
+/** The address of the wallet this Supabase session signed in with, if it is a wallet account. */
+export async function sessionWallet(): Promise<string | null> {
+  const { data } = await supabase.auth.getUser();
+  const ids = data.user?.identities ?? [];
+  if (!ids.some((i) => i.provider === 'web3')) return null;
+  const saved = await getSavedWallet();
+  return saved?.address && JSON.stringify(data.user).includes(saved.address) ? saved.address : null;
+}
+
+/** Wallet accounts: tell the server to record results under this wallet (it checks the account's own identity). */
+export async function linkSignedInWallet(address: string): Promise<boolean> {
+  const res = await callFunction<{ wallet: string }>('link-wallet', { address, via: 'web3' });
+  const linked = res.wallet === address;
+  await saveWallet({ address, linked });
+  return linked;
 }
