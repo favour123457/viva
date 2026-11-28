@@ -120,6 +120,9 @@ export default {
       return json(result());
     }
     if (attempt.status === 'in_progress') return json({ status: 'pending', reason: 'exam still running' });
+    if (attempt.status === 'abandoned') {
+      return json({ status: 'failed', reason: attempt.grading_error ?? 'This viva did not finish', title: viva?.title });
+    }
     if (!attempt.conversation_id) return fail('No conversation was recorded for this attempt', 409);
 
     // --- 1. claim it (submitted, or a stale grading claim) ---
@@ -146,6 +149,17 @@ export default {
       if (conv.status !== 'done' && conv.status !== 'failed') {
         await release(null);
         return json({ status: 'pending', reason: `conversation ${conv.status}` });
+      }
+
+      // --- 2b. the examiner never started (e.g. ElevenLabs out of credits / agent unavailable) ---
+      // Nothing was said, so there's nothing to grade: close the attempt (doesn't count as taken) and say why.
+      const spoken = (conv.transcript ?? []).some((t: { message?: string }) => t.message?.trim());
+      if (conv.status === 'failed' && !spoken) {
+        const why = conv.metadata?.error?.reason ?? 'The examiner could not start';
+        console.warn('conversation failed before it started', attempt.conversation_id, why);
+        const reason = `examiner_unavailable: ${why}`;
+        await db.from('viva_attempts').update({ status: 'abandoned', grading_error: reason }).eq('id', attemptId);
+        return json({ status: 'failed', reason, title: viva?.title });
       }
 
       // --- 3. is this conversation really this attempt? ---

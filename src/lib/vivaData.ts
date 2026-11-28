@@ -17,6 +17,7 @@ export type GradeResult = {
   onchain_tx?: string | null;
   onchain_viva?: string; // Viva account on Solana (for claim_reward)
   onchain_result?: string; // Result account on Solana
+  reason?: string; // status "failed": why (e.g. "examiner_unavailable: …")
 };
 
 const POLL_MS = 4000;

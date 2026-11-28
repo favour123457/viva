@@ -114,6 +114,23 @@ export function useRealVivaSession({ totalQuestions: initialTotal = 4, seconds =
       setStatus('connected');
     },
     onDisconnect: (details) => {
+      // The call ended before the examiner said anything and nobody pressed "End": the examiner couldn't start
+      // (ElevenLabs unavailable / out of credits, or the network). Tell the student and let them try again;
+      // grade-viva checks with ElevenLabs and closes this attempt so it doesn't count.
+      if (!turn.current.agentHasSpoken && endedBy.current == null) {
+        endedBy.current = 'error';
+        const failedAttempt = attemptRef.current;
+        void submit('error').then(() => {
+          if (failedAttempt) setTimeout(() => void callFunction('grade-viva', { attempt_id: failedAttempt }).catch(() => {}), 4000);
+        });
+        attemptRef.current = null;
+        setAttemptId(null);
+        started.current = false;
+        endedBy.current = null;
+        setError('The examiner couldn’t start. This viva doesn’t count. Check your internet and try again in a moment.');
+        setStatus('ended');
+        return;
+      }
       const by: EndedBy =
         endedBy.current ?? (details.reason === 'agent' ? 'agent' : details.reason === 'error' ? 'error' : 'student');
       endedBy.current = by;
@@ -174,6 +191,14 @@ export function useRealVivaSession({ totalQuestions: initialTotal = 4, seconds =
   const start = useCallback(async () => {
     if (started.current) return;
     started.current = true;
+    // fresh state (also after "Try again" when the examiner couldn't start)
+    submitted.current = false;
+    endedBy.current = null;
+    conversationIdRef.current = null;
+    answers.current = [];
+    turn.current.agentHasSpoken = false;
+    turn.current.awaiting = false;
+    setLines([]);
     setStatus('connecting');
     setError(null);
     try {

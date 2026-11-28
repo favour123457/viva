@@ -92,6 +92,23 @@ function AttemptResult({ attempt }: { attempt?: string }) {
     );
   }
 
+  if (live.result.status === 'failed') {
+    const unavailable = /examiner_unavailable/.test(live.result.reason ?? '');
+    return (
+      <Screen scroll={false} style={{ gap: 16, justifyContent: 'center' }}>
+        <Orb size={88} />
+        <Txt size={20} weight="bold" style={{ textAlign: 'center' }}>
+          {unavailable ? 'The examiner couldn’t start' : 'This viva didn’t finish'}
+        </Txt>
+        <Txt size={14} color={colors.textSoft} style={{ textAlign: 'center', lineHeight: 21 }}>
+          It doesn’t count as an attempt. Check your internet and take the viva again.
+        </Txt>
+        <Button title="Try again" icon="refresh" onPress={() => router.replace('/viva/live')} />
+        <Button title="Back to home" variant="outline" onPress={() => router.replace('/student/home')} />
+      </Screen>
+    );
+  }
+
   return <RealResult res={live.result} attemptId={attempt!} />;
 }
 
