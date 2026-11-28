@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Fragment, useEffect, type ComponentType, type ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Fragment, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { Orb } from '@/components/Orb';
 import { Button, Card, IconButton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
@@ -41,6 +41,7 @@ function VivaLive() {
   }, [s.status, s.error, s.attemptId]);
 
   const finish = () => s.end();
+  const transcriptRef = useRef<ScrollViewInstance>(null);
 
   if (s.error) {
     return (
@@ -104,20 +105,29 @@ function VivaLive() {
         </View>
       ) : null}
 
-      <Card style={{ flexShrink: 1 }}>
+      {/* fills the space between the orb and the controls; scrolls inside and follows the newest line */}
+      <Card style={{ flex: 1, minHeight: 0, overflow: 'hidden', paddingBottom: 0 }}>
         <SectionLabel>Live transcript</SectionLabel>
-        {s.lines.length === 0 ? <Txt size={14} color={colors.muted}>The examiner will start in a moment.</Txt> : null}
-        {s.lines.map((l, i) => (
-          <View key={i} style={{ gap: 4 }}>
-            <Txt size={12} weight="bold" color={l.who === 'examiner' ? colors.primarySoft : colors.gold}>
-              {l.who === 'examiner' ? 'Examiner' : 'You'}
-            </Txt>
-            <Txt size={15} color={l.who === 'examiner' ? colors.text : colors.textSoft} style={{ lineHeight: 22 }}>{l.text}</Txt>
-          </View>
-        ))}
+        <ScrollView
+          ref={transcriptRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ gap: 12, paddingBottom: 16 }}
+          onContentSizeChange={() => transcriptRef.current?.scrollToEnd({ animated: true })}
+          showsVerticalScrollIndicator
+        >
+          {s.lines.length === 0 ? <Txt size={14} color={colors.muted}>The examiner will start in a moment.</Txt> : null}
+          {s.lines.map((l, i) => (
+            <View key={i} style={{ gap: 4 }}>
+              <Txt size={12} weight="bold" color={l.who === 'examiner' ? colors.primarySoft : colors.gold}>
+                {l.who === 'examiner' ? 'Examiner' : 'You'}
+              </Txt>
+              <Txt size={15} color={l.who === 'examiner' ? colors.text : colors.textSoft} style={{ lineHeight: 22 }}>{l.text}</Txt>
+            </View>
+          ))}
+        </ScrollView>
       </Card>
 
-      <View style={{ marginTop: 'auto', gap: 14, paddingBottom: 8 }}>
+      <View style={{ gap: 14, paddingBottom: 8 }}>
         <Row gap={28} style={{ justifyContent: 'center' }}>
           <IconButton
             icon={s.muted ? 'mic-off' : 'mic-off-outline'}
