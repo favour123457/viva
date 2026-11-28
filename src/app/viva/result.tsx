@@ -9,11 +9,60 @@ import { Orb } from '@/components/Orb';
 import { Button, Card, Header, ProgressBar, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { lastResult as r } from '@/data/mock';
 import { explorerUrl, onchainLink, shortAddress } from '@/lib/solana';
+import { hasSupabase, supabase } from '@/lib/supabase';
+import { useEffect, useState } from 'react';
 import { useAttemptResult, type GradeResult } from '@/lib/vivaData';
 import { colors, fonts } from '@/theme';
 
 export default function VivaResult() {
   const { attempt } = useLocalSearchParams<{ attempt?: string }>();
+  // opened from Home → Results (no attempt id): show the student's latest real result
+  if (!attempt && hasSupabase) return <LatestResult />;
+  return <AttemptResult attempt={attempt} />;
+}
+
+function LatestResult() {
+  const [state, setState] = useState<{ id: string | null } | 'loading'>('loading');
+  useEffect(() => {
+    (async () => {
+      try {
+        const uid = (await supabase.auth.getUser()).data.user?.id;
+        if (!uid) return setState({ id: null });
+        const { data } = await supabase
+          .from('viva_attempts')
+          .select('id')
+          .eq('student_id', uid)
+          .in('status', ['graded', 'overridden', 'needs_review', 'submitted', 'grading'])
+          .order('created_at', { ascending: false })
+          .limit(1);
+        setState({ id: data?.[0]?.id ?? null });
+      } catch {
+        setState({ id: null });
+      }
+    })();
+  }, []);
+  if (state === 'loading') {
+    return (
+      <Screen scroll={false} style={{ justifyContent: 'center', alignItems: 'center' }}>
+        <Orb size={80} rings pulse />
+      </Screen>
+    );
+  }
+  if (!state.id) {
+    return (
+      <Screen scroll={false} style={{ gap: 16, justifyContent: 'center' }}>
+        <Txt size={20} weight="bold" style={{ textAlign: 'center' }}>No results yet</Txt>
+        <Txt size={14} color={colors.textSoft} style={{ textAlign: 'center', lineHeight: 21 }}>
+          Take a viva and your score, Solana record and reward will show up here.
+        </Txt>
+        <Button title="Back to home" onPress={() => router.replace('/student/home')} />
+      </Screen>
+    );
+  }
+  return <AttemptResult attempt={state.id} />;
+}
+
+function AttemptResult({ attempt }: { attempt?: string }) {
   const live = useAttemptResult(attempt);
 
   // no .env or no attempt → the original mock result (demo never breaks)
