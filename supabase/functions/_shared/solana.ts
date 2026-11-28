@@ -148,3 +148,101 @@ export function onchainAddresses(vivaId: string, attemptId: string) {
   const viva = vivaAddress(new PublicKey(school), vivaId);
   return { onchain_viva: viva.toBase58(), onchain_result: resultAddress(viva, attemptId).toBase58() };
 }
+
+// ---------- publishing a viva on-chain (server acts as a teacher of the school, funds from its treasury)
+const CREATE_VIVA = Uint8Array.from([94, 173, 155, 90, 29, 58, 34, 79]);
+const FUND_VIVA = Uint8Array.from([39, 176, 70, 119, 189, 104, 62, 168]);
+const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+const ATA_PROGRAM = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+const u64 = (n: bigint) => {
+  const b = new Uint8Array(8);
+  for (let i = 0; i < 8; i++, n >>= 8n) b[i] = Number(n & 0xffn);
+  return b;
+};
+const ataOf = (owner: PublicKey, mint: PublicKey) =>
+  PublicKey.findProgramAddressSync([owner.toBytes(), TOKEN_PROGRAM.toBytes(), mint.toBytes()], ATA_PROGRAM)[0];
+
+export type PublishOutcome = { ok: true; viva: string; signature: string | null; pool: number } | { ok: false; reason: string };
+
+/**
+ * Create the Viva account (if missing) and top its reward pool up to `poolUsdc`, in one transaction.
+ * Secret REWARD_MINT = the pool token (devnet: our test-USDC). Safe to call again.
+ */
+export async function publishVivaOnChain(opts: { vivaId: string; passMark: number; rewardUsdc: number; poolUsdc: number }): Promise<PublishOutcome> {
+  if (!solanaConfigured()) return { ok: false, reason: 'Solana not configured' };
+  const grader = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(Deno.env.get('GRADER_SOLANA_KEYPAIR')!)));
+  const school = new PublicKey(Deno.env.get('VIVA_SCHOOL')!);
+  const conn = new Connection(RPC_URL, 'confirmed');
+  const viva = vivaAddress(school, opts.vivaId);
+  const teacher = pda(enc('teacher'), school.toBytes(), grader.publicKey.toBytes());
+  const reward = BigInt(Math.round(opts.rewardUsdc * 1e6));
+  const ixs: TransactionInstruction[] = [];
+
+  const existing = await conn.getAccountInfo(viva);
+  if (!existing) {
+    const data = new Uint8Array(8 + 16 + 1 + 8);
+    data.set(CREATE_VIVA, 0);
+    data.set(uuidBytes(opts.vivaId), 8);
+    data[24] = Math.max(0, Math.min(100, Math.round(opts.passMark)));
+    data.set(u64(reward), 25);
+    ixs.push(new TransactionInstruction({
+      programId: PROGRAM_ID,
+      keys: [
+        { pubkey: school, isSigner: false, isWritable: false },
+        { pubkey: teacher, isSigner: false, isWritable: false },
+        { pubkey: viva, isSigner: false, isWritable: true },
+        { pubkey: grader.publicKey, isSigner: true, isWritable: true },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.from(data),
+    }));
+  }
+  // the on-chain reward per pass is fixed at creation; use it for the pool maths
+  const rewardOnChain = existing ? existing.data.readBigUInt64LE(121) : reward;
+
+  let pool = 0;
+  const mintStr = Deno.env.get('REWARD_MINT');
+  if (rewardOnChain > 0n && mintStr) {
+    const mint = new PublicKey(mintStr);
+    const vault = ataOf(viva, mint);
+    const have = await conn.getTokenAccountBalance(vault).then((b) => BigInt(b.value.amount)).catch(() => 0n);
+    const want = BigInt(Math.round(opts.poolUsdc * 1e6));
+    pool = Number(have > want ? have : want) / 1e6;
+    if (want > have) {
+      const data = new Uint8Array(16);
+      data.set(FUND_VIVA, 0);
+      data.set(u64(want - have), 8);
+      ixs.push(new TransactionInstruction({
+        programId: PROGRAM_ID,
+        keys: [
+          { pubkey: viva, isSigner: false, isWritable: true },
+          { pubkey: grader.publicKey, isSigner: true, isWritable: true },
+          { pubkey: mint, isSigner: false, isWritable: false },
+          { pubkey: ataOf(grader.publicKey, mint), isSigner: false, isWritable: true },
+          { pubkey: vault, isSigner: false, isWritable: true },
+          { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
+          { pubkey: ATA_PROGRAM, isSigner: false, isWritable: false },
+          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        ],
+        data: Buffer.from(data),
+      }));
+    }
+  }
+  if (!ixs.length) return { ok: true, viva: viva.toBase58(), signature: null, pool };
+
+  const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
+  const tx = new Transaction({ feePayer: grader.publicKey, blockhash, lastValidBlockHeight })
+    .add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 }))
+    .add(...ixs);
+  tx.sign(grader);
+  const signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
+  for (let i = 0; i < 20; i++) {
+    const s = (await conn.getSignatureStatuses([signature])).value[0];
+    if (s?.err) return { ok: false, reason: `transaction failed: ${JSON.stringify(s.err)}` };
+    if (s?.confirmationStatus === 'confirmed' || s?.confirmationStatus === 'finalized') {
+      return { ok: true, viva: viva.toBase58(), signature, pool };
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return { ok: false, reason: `not confirmed in time (${signature})` };
+}

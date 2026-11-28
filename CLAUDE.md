@@ -118,6 +118,11 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - **Verify** (`verify/[id]`, id = attempt uuid): public `verify-result` (auth `none`, deployed `--no-verify-jwt`)
   returns transcript + addresses; the phone recomputes SHA-256 (`src/lib/transcript.ts`, @noble/hashes, must stay
   identical to `_shared/transcript.ts`) and compares with the on-chain Result hash + score.
+- **Publish → on-chain** (`publish-viva`): teachers sign in with email, so the SERVER publishes: the grader key is an
+  approved teacher of the demo school (`program/scripts/server-treasury.ts`) and holds the "school treasury"
+  (10k test-USDC). It saves the viva (published) then create_viva + fund_viva (pool = reward × class size, 5–50)
+  in one tx, idempotent. Secret `REWARD_MINT`. `start-viva` serves the newest published viva, so a fresh publish
+  becomes the students' next exam.
 - `npx supabase db query --remote --read-only "<sql>"` works for reads; writes need the user's OK (`--yes`).
 - `supabase/phase3.sql` (applied 2026-11-28): trigger so only the service role can change `profiles.wallet`. Run SQL files with `npx supabase db query --remote --yes -f <file>` (passing SQL as a string silently did nothing).
 

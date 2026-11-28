@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
@@ -7,7 +8,8 @@ import { TeacherGate } from '@/components/TeacherGate';
 import { Button, Card, Header, Row, Screen, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
 import { callFunction } from '@/lib/api';
-import { hasSupabase, supabase } from '@/lib/supabase';
+import { explorerUrl } from '@/lib/solana';
+import { hasSupabase } from '@/lib/supabase';
 import { colors, fonts } from '@/theme';
 
 type Source = {
@@ -104,28 +106,44 @@ export default function TeacherCreate() {
     }
   };
 
-  // TODO(solana): create_viva instruction (+ fund pool from school treasury)
+  // Publish: publish-viva saves it AND puts it on Solana (create_viva + USDC pool from the school treasury)
   const publish = async () => {
-    if (hasSupabase) {
-      if (!vivaId) return Alert.alert('Read the material first', 'Tap "Read material" so the examiner has something to ask about.');
-      setPublishing(true);
-      const { error } = await supabase
-        .from('vivas')
-        .update({
-          title: title.trim(),
-          minutes: Math.max(1, Math.min(30, Number(minutes) || 5)),
-          pass_mark: Math.max(1, Math.min(100, Number(passMark) || 70)),
-          reward_usdc: pool ? REWARD_USDC : 0,
-          published: true,
-        })
-        .eq('id', vivaId);
-      setPublishing(false);
-      if (error) return Alert.alert('Could not publish', error.message);
+    if (!hasSupabase) {
+      return Alert.alert('Viva published', `${title}\nStudents can take it now${pool ? ' · reward pool on' : ''}`, [
+        { text: 'See class', onPress: () => router.push('/teacher/class') },
+      ]);
     }
-    Alert.alert('Viva published', `${title}\nStudents can take it now${pool ? ' · reward pool on' : ''}`, [
-      { text: 'See class', onPress: () => router.push('/teacher/class') },
-    ]);
+    if (!vivaId) return Alert.alert('Read the material first', 'Tap "Read material" so the examiner has something to ask about.');
+    setPublishing(true);
+    try {
+      const res = await callFunction<{
+        onchain: { ok: true; viva: string; signature: string | null; pool: number } | { ok: false; reason: string };
+      }>('publish-viva', {
+        viva_id: vivaId,
+        title: title.trim(),
+        minutes: Number(minutes) || 5,
+        pass_mark: Number(passMark) || 70,
+        reward_usdc: pool ? REWARD_USDC : 0,
+      });
+      const chain = res.onchain;
+      const buttons: { text: string; onPress?: () => void }[] = [
+        { text: 'See class', onPress: () => router.push('/teacher/class') },
+      ];
+      if (chain.ok) buttons.unshift({ text: 'View on Solana', onPress: () => WebBrowser.openBrowserAsync(explorerUrl(chain.viva)) });
+      Alert.alert(
+        'Viva published',
+        chain.ok
+          ? `${title}\nStudents can take it now.\nOn Solana${chain.pool ? ` · ${chain.pool} USDC reward pool` : ''} ✓`
+          : `${title}\nStudents can take it now. (Not on Solana: ${chain.reason})`,
+        buttons,
+      );
+    } catch (e) {
+      Alert.alert('Could not publish', e instanceof Error ? e.message : String(e));
+    } finally {
+      setPublishing(false);
+    }
   };
+
 
   return (
     <Screen>
