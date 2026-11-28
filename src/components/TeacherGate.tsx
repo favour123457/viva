@@ -8,9 +8,8 @@ import {
   joinSchool,
   loadStaffState,
   registerSchool,
-  signInStaff,
+  saveStaffContact,
   signOut,
-  signUpStaff,
   type StaffState,
 } from '@/lib/api';
 import { hasSupabase } from '@/lib/supabase';
@@ -79,15 +78,10 @@ export function TeacherGate({ children }: { children: ReactNode }) {
   );
 }
 
-// ---------- step 1: sign in or create an account ----------
+// ---------- step 1: sign in with the wallet (the wallet is the account; no email or password) ----------
 function AuthCard({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const mobileWallet = useMobileWallet();
 
   const withWallet = async () => {
@@ -103,74 +97,19 @@ function AuthCard({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const submit = async () => {
-    setError(null);
-    setInfo(null);
-    if (!email.includes('@')) return setError('Enter your email address.');
-    if (password.length < 6) return setError('The password needs at least 6 characters.');
-    if (mode === 'signup' && name.trim().length < 2) return setError('Enter your name as students will see it.');
-    setBusy(true);
-    try {
-      if (mode === 'signin') {
-        await signInStaff(email, password);
-        onDone();
-      } else {
-        const signedIn = await signUpStaff(email, password, name);
-        if (signedIn) onDone();
-        else {
-          setInfo('Account created. Open the link we emailed you, then sign in here.');
-          setMode('signin');
-        }
-      }
-    } catch (e) {
-      setError(friendly(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <Card style={{ gap: 12 }}>
-      {hasWalletNative ? (
-        <>
-          <Txt size={16} weight="bold">Teacher & school admin</Txt>
-          <Button title={busy ? 'Opening your wallet…' : 'Continue with wallet'} icon="wallet-outline" disabled={busy} onPress={withWallet} />
-          <Txt size={12} color={colors.muted} style={{ textAlign: 'center' }}>Your wallet is your account. No password. Or use email:</Txt>
-        </>
-      ) : null}
-      <View style={styles.tabs}>
-        {(['signin', 'signup'] as const).map((m) => (
-          <Pressable
-            key={m}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mode === m }}
-            onPress={() => {
-              setMode(m);
-              setError(null);
-            }}
-            style={[styles.tab, mode === m && styles.tabOn]}
-          >
-            <Txt size={14} weight="bold" color={mode === m ? colors.text : colors.muted}>
-              {m === 'signin' ? 'Sign in' : 'Create account'}
-            </Txt>
-          </Pressable>
-        ))}
-      </View>
+      <Txt size={16} weight="bold">Teacher & school admin</Txt>
       <Txt size={13} color={colors.textSoft} style={{ lineHeight: 19 }}>
-        {mode === 'signin' ? 'Teachers and school admins sign in with email.' : 'New to Viva? Create your teacher account. Next, you’ll join your school.'}
+        Sign in with your Solana wallet. Your wallet is your account: no email or password. On Solana, it’s also the
+        key that lets your school approve you to set vivas.
       </Txt>
-      {mode === 'signup' ? (
-        <Field value={name} onChangeText={setName} placeholder="Your name (e.g. Mrs Bello)" autoCapitalize="words" label="Your name" />
-      ) : null}
-      <Field value={email} onChangeText={setEmail} placeholder="Email" keyboardType="email-address" autoCapitalize="none" label="Email" />
-      <Field value={password} onChangeText={setPassword} placeholder="Password (6+ characters)" secureTextEntry label="Password" onSubmitEditing={submit} />
-      {info ? <Txt size={13} color={colors.success}>{info}</Txt> : null}
+      {hasWalletNative ? (
+        <Button title={busy ? 'Opening your wallet…' : 'Continue with wallet'} icon="wallet-outline" disabled={busy} onPress={withWallet} />
+      ) : (
+        <Txt size={13} color={colors.gold}>Install a Solana wallet app (Phantom, Solflare or the Seeker wallet) to sign in.</Txt>
+      )}
       {error ? <Txt size={13} color={colors.danger}>{error}</Txt> : null}
-      <Button
-        title={busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
-        disabled={busy}
-        onPress={submit}
-      />
     </Card>
   );
 }
@@ -179,6 +118,7 @@ function AuthCard({ onDone }: { onDone: () => void }) {
 function SchoolCard({ staff, onDone }: { staff: StaffState | null; onDone: () => void }) {
   const [mode, setMode] = useState<'join' | 'register'>('join');
   const [name, setName] = useState(staff?.name ?? '');
+  const [email, setEmail] = useState(staff?.email ?? '');
   const [code, setCode] = useState('');
   const [school, setSchool] = useState('');
   const [busy, setBusy] = useState(false);
@@ -187,10 +127,12 @@ function SchoolCard({ staff, onDone }: { staff: StaffState | null; onDone: () =>
   const submit = async () => {
     setError(null);
     if (name.trim().length < 2) return setError('Enter your name as students will see it.');
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('That email doesn’t look right.');
     if (mode === 'join' && code.trim().length < 4) return setError('Enter the teacher code from your school admin.');
     if (mode === 'register' && school.trim().length < 3) return setError('Enter the school’s name.');
     setBusy(true);
     try {
+      await saveStaffContact(name, email);
       if (mode === 'join') await joinSchool(code, name);
       else await registerSchool(school, name);
       onDone();
@@ -210,6 +152,7 @@ function SchoolCard({ staff, onDone }: { staff: StaffState | null; onDone: () =>
           : 'You’ll be the school admin. You get a teacher code to share with your colleagues.'}
       </Txt>
       <Field value={name} onChangeText={setName} placeholder="Your name (e.g. Mrs Bello)" autoCapitalize="words" label="Your name" />
+      <Field value={email} onChangeText={setEmail} placeholder="Email for school notices (optional)" keyboardType="email-address" autoCapitalize="none" label="Email" />
       {mode === 'join' ? (
         <Field
           value={code}
@@ -333,18 +276,12 @@ function Field(props: {
 
 function friendly(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
-  if (/invalid login credentials/i.test(msg)) return 'Wrong email or password.';
-  if (/email not confirmed/i.test(msg)) return 'Confirm your email first: open the link we sent you.';
-  if (/already registered/i.test(msg)) return 'This email already has an account. Sign in instead.';
   if (/declin|reject|cancel/i.test(msg)) return 'You cancelled in the wallet.';
-  if (/no.*wallet.*found|WALLET_NOT_FOUND/i.test(msg)) return 'No Solana wallet app found. Install Phantom or Solflare, or use email.';
+  if (/no.*wallet.*found|WALLET_NOT_FOUND/i.test(msg)) return 'No Solana wallet app found. Install Phantom or Solflare.';
   return msg;
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 14, padding: 4, borderWidth: 1, borderColor: colors.border },
-  tab: { flex: 1, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  tabOn: { backgroundColor: colors.primary },
   input: {
     height: 48,
     borderRadius: 14,

@@ -51,24 +51,13 @@ export async function currentRole(): Promise<'student' | 'teacher' | 'admin' | n
   return profile?.role ?? null;
 }
 
-/** Staff (teacher / school admin) sign-in with email + password. Their role comes from their profile. */
-export async function signInStaff(email: string, password: string) {
-  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new Error(error.message);
-}
-
 /**
- * Create a staff account. Returns false when Supabase wants the email confirmed first
- * (Authentication → Email → "Confirm email" is on): the user signs in after clicking the link.
+ * Teacher / admin contact details. NOT used to sign in (the wallet is the account): saved in the account's own
+ * metadata, which only the person and the server can read (classmates can't see a teacher's email).
  */
-export async function signUpStaff(email: string, password: string, fullName: string): Promise<boolean> {
-  const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
-    password,
-    options: { data: { full_name: fullName.trim() } },
-  });
+export async function saveStaffContact(name: string, email: string) {
+  const { error } = await supabase.auth.updateUser({ data: { full_name: name.trim(), contact_email: email.trim() || null } });
   if (error) throw new Error(error.message);
-  return !!data.session;
 }
 
 export type StaffState = {
@@ -89,7 +78,7 @@ export async function loadStaffState(): Promise<StaffState | null> {
   const { count } = await supabase.from('classes').select('id', { count: 'exact', head: true }).eq('teacher_id', user.id);
   return {
     userId: user.id,
-    email: user.email ?? '',
+    email: (user.user_metadata?.contact_email as string | undefined) ?? '',
     name: profile?.full_name ?? (user.user_metadata?.full_name as string | undefined) ?? null,
     role: profile?.role ?? null,
     schoolId: profile?.school_id ?? null,
