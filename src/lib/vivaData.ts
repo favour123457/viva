@@ -237,3 +237,49 @@ export async function loadStudentHome(): Promise<StudentHomeData | null> {
     taken,
   };
 }
+
+// ---------- student progress: attempts (Supabase) + badges / points (Solana) ----------
+
+export type StudentProgress = {
+  attempts: { id: string; title: string; score: number | null; passed: boolean | null; status: string; at: string }[];
+  passed: number;
+  best: number | null;
+  points: number; // VIVA points in the wallet (Token-2022)
+  usdc: number;
+  badges: { mint: string; name: string }[]; // soulbound badges in the wallet
+  wallet: string | null;
+};
+
+export async function loadStudentProgress(): Promise<StudentProgress> {
+  const uid = (await supabase.auth.getUser()).data.user?.id;
+  const { data: rows } = uid
+    ? await supabase
+        .from('viva_attempts')
+        .select('id, score, passed, status, created_at, vivas(title)')
+        .eq('student_id', uid)
+        .in('status', ['graded', 'overridden', 'needs_review'])
+        .order('created_at', { ascending: false })
+        .limit(50)
+    : { data: [] };
+  const attempts = (rows ?? []).map((r) => ({
+    id: r.id as string,
+    title: ((r.vivas as unknown as { title?: string } | null)?.title ?? 'Viva') as string,
+    score: r.score as number | null,
+    passed: r.passed as boolean | null,
+    status: r.status as string,
+    at: r.created_at as string,
+  }));
+  const { getSavedWallet, loadHoldings } = await import('@/lib/wallet');
+  const wallet = (await getSavedWallet())?.address ?? null;
+  const holdings = wallet ? await loadHoldings(wallet).catch(() => null) : null;
+  const scores = attempts.map((a) => a.score).filter((s): s is number => s != null);
+  return {
+    attempts,
+    passed: attempts.filter((a) => a.passed).length,
+    best: scores.length ? Math.max(...scores) : null,
+    points: holdings?.points ?? 0,
+    usdc: holdings?.usdc ?? 0,
+    badges: holdings?.badges ?? [],
+    wallet,
+  };
+}

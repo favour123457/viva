@@ -8,7 +8,7 @@ import { Avatar, Button, Card, IconButton, Pill, ProgressBar, Row, Screen, Txt, 
 import { me, nextViva } from '@/data/mock';
 import { useStudent } from '@/lib/student';
 import { hasSupabase } from '@/lib/supabase';
-import { loadStudentHome, type StudentHomeData } from '@/lib/vivaData';
+import { loadStudentHome, loadStudentProgress, type StudentHomeData, type StudentProgress } from '@/lib/vivaData';
 import { colors } from '@/theme';
 
 const quick: { label: string; icon: IconName; href: Href }[] = [
@@ -24,6 +24,7 @@ export default function StudentHome() {
   const student = useStudent();
   // real class + newest viva (live mode, once joined)
   const [live, setLive] = useState<StudentHomeData | null | undefined>(undefined);
+  const [progress, setProgress] = useState<StudentProgress | null>(null);
   useEffect(() => {
     if (hasSupabase && student.joined) {
       loadStudentHome().then(
@@ -34,6 +35,7 @@ export default function StudentHome() {
         },
       );
     }
+    if (hasSupabase) loadStudentProgress().then(setProgress, (e) => console.warn('progress failed', e));
   }, [student.joined]);
   const next = !hasSupabase
     ? { title: nextViva.title, line: `Due ${nextViva.due} · ${nextViva.minutes}-minute oral · Pass mark ${nextViva.passMark}%`, reward: nextViva.rewardUsdc }
@@ -48,7 +50,21 @@ export default function StudentHome() {
   const demo = !hasSupabase;
   const stats = demo
     ? { points: me.points, level: me.level, levelName: me.levelName, xp: me.xp, passed: me.vivasPassed, badges: me.badges, rank: `#${me.classRank}` }
-    : { points: 0, level: 1, levelName: 'Newcomer', xp: 0, passed: 0, badges: 0, rank: '—' };
+    : (() => {
+        // 1 VIVA point per mark, on Solana; every 1,000 points is a level
+        const points = progress?.points ?? 0;
+        const level = 1 + Math.floor(points / 1000);
+        const names = ['Newcomer', 'Learner', 'Scholar', 'Expert', 'Master'];
+        return {
+          points,
+          level,
+          levelName: names[Math.min(level - 1, names.length - 1)],
+          xp: points % 1000,
+          passed: progress?.passed ?? 0,
+          badges: progress?.badges.length ?? 0,
+          rank: '—',
+        };
+      })();
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
       <Row>
@@ -78,7 +94,7 @@ export default function StudentHome() {
         <Row style={{ justifyContent: 'space-between' }}>
           <Stat value={String(stats.passed)} label="Vivas passed" />
           <Stat value={String(stats.badges)} label="Badges" />
-          <Stat value={stats.rank} label="In class" />
+          {demo ? <Stat value={stats.rank} label="In class" /> : <Stat value={progress?.best != null ? `${progress.best}%` : '—'} label="Best score" />}
         </Row>
       </Card>
 
