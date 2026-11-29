@@ -195,11 +195,12 @@ export type StudentHomeData = {
   taken: boolean; // already has a finished attempt on that viva
 };
 
-export async function loadStudentHome(): Promise<StudentHomeData | null> {
+export async function loadStudentHome(classId?: string | null): Promise<StudentHomeData | null> {
   const uid = (await supabase.auth.getUser()).data.user?.id;
   if (!uid) return null;
   const { data: m } = await supabase.from('class_members').select('class_id, joined_at').eq('student_id', uid).order('joined_at', { ascending: false });
-  const classIds = (m ?? []).map((r) => r.class_id);
+  const all = (m ?? []).map((r) => r.class_id);
+  const classIds = classId && all.includes(classId) ? [classId] : all.slice(0, 1);
   if (!classIds.length) return null;
   const [{ data: cls }, { data: vivas }] = await Promise.all([
     supabase.from('classes').select('id, name, school_id').eq('id', classIds[0]).maybeSingle(),

@@ -143,3 +143,21 @@ export async function loadSchoolOverview(): Promise<SchoolOverview | null> {
     classes: (classes ?? []).map((c) => ({ id: c.id, name: c.name, code: c.join_code, teacher: nameOf.get(c.teacher_id) ?? 'Teacher' })),
   };
 }
+
+export type SchoolDashboard = {
+  students: number;
+  classes: { id: string; name: string; code: string; teacher: string; students: number; vivas: number; taken: number; passed: number }[];
+  recent: { id: string; student: string; viva: string; class: string; score: number | null; passed: boolean | null; status: string; created_at: string }[];
+};
+
+/** School-wide numbers for the admin (server function; checks the caller is this school's admin). */
+export async function loadSchoolDashboard(): Promise<SchoolDashboard | null> {
+  const { data, error } = await supabase.rpc('school_dashboard');
+  if (error) throw new Error(error.message);
+  return (data as SchoolDashboard | null) ?? null;
+}
+
+export async function removeStaff(staffId: string) {
+  const { error } = await supabase.rpc('remove_staff', { staff_id: staffId });
+  if (error) throw new Error(error.message);
+}

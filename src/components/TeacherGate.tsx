@@ -24,7 +24,16 @@ type Step = 'checking' | 'auth' | 'school' | 'class' | 'created' | 'in';
  *   sign in / create account  →  join a school with its teacher code (or register the school)  →  first class
  * In mock mode (no .env) it just renders the children with demo data.
  */
-export function TeacherGate({ children, requireClass = true }: { children: ReactNode; requireClass?: boolean }) {
+export function TeacherGate({
+  children,
+  requireClass = true,
+  schoolMode = 'join',
+}: {
+  children: ReactNode;
+  requireClass?: boolean;
+  /** first option on the school step: teachers join with a code, admins register their school */
+  schoolMode?: 'join' | 'register';
+}) {
   const [step, setStep] = useState<Step>(hasSupabase ? 'checking' : 'in');
   const [staff, setStaff] = useState<StaffState | null>(null);
   const [created, setCreated] = useState<{ name: string; code: string } | null>(null);
@@ -47,7 +56,7 @@ export function TeacherGate({ children, requireClass = true }: { children: React
 
   if (step === 'checking') return <ActivityIndicator color={colors.primarySoft} style={{ marginTop: 40 }} />;
   if (step === 'auth') return <AuthCard onDone={refresh} />;
-  if (step === 'school') return <SchoolCard staff={staff} onDone={refresh} />;
+  if (step === 'school') return <SchoolCard staff={staff} onDone={refresh} initialMode={schoolMode} />;
   if (step === 'class') {
     return (
       <ClassCard
@@ -117,8 +126,8 @@ function AuthCard({ onDone }: { onDone: () => void }) {
 }
 
 // ---------- step 2: join a school (teacher code) or register it ----------
-function SchoolCard({ staff, onDone }: { staff: StaffState | null; onDone: () => void }) {
-  const [mode, setMode] = useState<'join' | 'register'>('join');
+function SchoolCard({ staff, onDone, initialMode = 'join' }: { staff: StaffState | null; onDone: () => void; initialMode?: 'join' | 'register' }) {
+  const [mode, setMode] = useState<'join' | 'register'>(initialMode);
   const [name, setName] = useState(staff?.name ?? '');
   const [email, setEmail] = useState(staff?.email ?? '');
   const [code, setCode] = useState('');

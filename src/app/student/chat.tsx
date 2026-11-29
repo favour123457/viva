@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatBubble as Bubble } from '@/components/ChatBubble';
 import { Header, IconButton, Row, Segmented, Txt } from '@/components/ui';
 import { chat as seed, type ChatMessage } from '@/data/mock';
 import { useClassChat } from '@/lib/chat';
+import { useStudentClasses } from '@/lib/student';
 import { hasSupabase } from '@/lib/supabase';
 import { colors, fonts } from '@/theme';
 
@@ -20,7 +21,8 @@ type TabProps = { tab: string; setTab: (t: string) => void };
 
 /** Supabase Realtime: messages from classmates appear instantly. */
 function LiveChat({ tab, setTab }: TabProps) {
-  const { messages, send, error, className, teacherName, pinned } = useClassChat(tab === 'Ask teacher');
+  const myClasses = useStudentClasses(true);
+  const { messages, send, error, className, teacherName, pinned } = useClassChat(tab === 'Ask teacher', myClasses.current?.id ?? null);
   return (
     <ChatView
       tab={tab}
@@ -30,6 +32,9 @@ function LiveChat({ tab, setTab }: TabProps) {
       error={error}
       pinned={pinned}
       teacherName={teacherName}
+      classes={myClasses.classes ?? []}
+      currentClassId={myClasses.current?.id ?? null}
+      onSelectClass={myClasses.select}
       onSend={(text) => send(text).catch((e) => Alert.alert('Not sent', e instanceof Error ? e.message : String(e)))}
     />
   );
@@ -50,13 +55,16 @@ function MockChat({ tab, setTab }: TabProps) {
   );
 }
 
-function ChatView({ tab, setTab, title, messages, onSend, error, pinned, teacherName }: TabProps & {
+function ChatView({ tab, setTab, title, messages, onSend, error, pinned, teacherName, classes = [], currentClassId, onSelectClass }: TabProps & {
   title: string;
   messages: ChatMessage[];
   onSend: (text: string) => void;
   error?: string | null;
   pinned?: string | null;
   teacherName?: string;
+  classes?: { id: string; name: string }[];
+  currentClassId?: string | null;
+  onSelectClass?: (id: string) => void;
 }) {
   const [draft, setDraft] = useState('');
   const send = () => {
@@ -74,6 +82,24 @@ function ChatView({ tab, setTab, title, messages, onSend, error, pinned, teacher
             title={title}
             subtitle={error ? error : hasSupabase ? (tab === 'Class' ? 'Live · messages appear instantly' : `Only you and ${teacherName || 'your teacher'} see this`) : '32 students · Mrs Bello online'}
           />
+          {classes.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {classes.map((c) => {
+                const on = c.id === currentClassId;
+                return (
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => onSelectClass?.(c.id)}
+                    style={[styles.chip, on && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                  >
+                    <Txt size={13} weight="bold" color={on ? colors.white : colors.textSoft} numberOfLines={1}>{c.name}</Txt>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
           <Segmented options={['Class', 'Ask teacher']} value={tab} onChange={setTab} />
           {pinned ? (
             <View style={styles.pinned}>
@@ -114,6 +140,7 @@ function ChatView({ tab, setTab, title, messages, onSend, error, pinned, teacher
 }
 
 const styles = StyleSheet.create({
+  chip: { height: 36, maxWidth: 220, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' },
   pinned: {
     flexDirection: 'row',
     gap: 10,

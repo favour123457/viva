@@ -5,7 +5,8 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { Orb } from '@/components/Orb';
 import { Button, Card, Header, Screen, Txt } from '@/components/ui';
 import { ensureStudent } from '@/lib/api';
-import { DEMO_CLASS_CODE, getStudent, saveStudent } from '@/lib/student';
+import { DEMO_CLASS_CODE, getStudent, saveStudent, selectStudentClass } from '@/lib/student';
+import { supabase } from '@/lib/supabase';
 import { linkSignedInWallet, sessionWallet } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
@@ -22,10 +23,7 @@ export default function JoinClass() {
 
   useEffect(() => {
     getStudent().then((s) => {
-      if (s) {
-        setName(s.name);
-        setCode(s.classCode);
-      }
+      if (s) setName(s.name); // joining another class: keep the name, new code
     });
   }, []);
 
@@ -39,6 +37,9 @@ export default function JoinClass() {
       const c = classCode.trim().toUpperCase();
       await ensureStudent(n, c);
       await saveStudent({ name: n, classCode: c });
+      // show the class they just joined
+      const { data: joinedClass } = await supabase.from('classes').select('id').eq('join_code', c).maybeSingle();
+      if (joinedClass) selectStudentClass(joinedClass.id);
       // signed in with a wallet: exam results + rewards go to it
       const w = await sessionWallet();
       if (w) await linkSignedInWallet(w).catch((err) => console.warn('link wallet', err));

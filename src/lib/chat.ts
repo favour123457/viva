@@ -22,7 +22,7 @@ const initialsOf = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
-export function useClassChat(privateWithTeacher: boolean) {
+export function useClassChat(privateWithTeacher: boolean, selectedClassId?: string | null) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [className, setClassName] = useState<string>('');
@@ -69,9 +69,9 @@ export function useClassChat(privateWithTeacher: boolean) {
           .from('class_members')
           .select('class_id')
           .eq('student_id', uid)
-          .order('joined_at', { ascending: false })
-          .limit(1);
-        const classId = membership?.[0]?.class_id;
+          .order('joined_at', { ascending: false });
+        const mine = (membership ?? []).map((m) => m.class_id);
+        const classId = selectedClassId && mine.includes(selectedClassId) ? selectedClassId : mine[0];
         if (!classId) throw new Error('You are not in a class yet');
         const { data: cls } = await supabase.from('classes').select('name, teacher_id').eq('id', classId).single();
         ctx.current = { uid, classId, teacherId: cls?.teacher_id ?? '' };
@@ -97,7 +97,7 @@ export function useClassChat(privateWithTeacher: boolean) {
           .eq('class_id', classId)
           .order('created_at', { ascending: false })
           .limit(50);
-        rows.current = (data ?? []).reverse();
+        rows.current = (data ?? []).reverse(); // (replaces the previous class's messages when switching)
         await loadPeople(rows.current.map((r) => r.sender_id));
         if (!cancelled) render();
 
@@ -119,9 +119,9 @@ export function useClassChat(privateWithTeacher: boolean) {
       cancelled = true;
       if (channel) void supabase.removeChannel(channel);
     };
-    // load once; switching tabs only re-filters (see the effect below)
+    // reload when the class changes; switching tabs only re-filters (see the effect below)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedClassId]);
 
   useEffect(() => {
     render();

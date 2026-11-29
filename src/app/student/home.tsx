@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
 import { Avatar, Button, Card, IconButton, Pill, ProgressBar, Row, Screen, Txt, type IconName } from '@/components/ui';
 import { me, nextViva } from '@/data/mock';
-import { useStudent } from '@/lib/student';
+import { useStudent, useStudentClasses } from '@/lib/student';
 import { hasSupabase } from '@/lib/supabase';
 import { loadStudentHome, loadStudentProgress, type StudentHomeData, type StudentProgress } from '@/lib/vivaData';
 import { colors } from '@/theme';
@@ -22,21 +22,25 @@ const quick: { label: string; icon: IconName; href: Href }[] = [
 
 export default function StudentHome() {
   const student = useStudent();
-  // real class + newest viva (live mode, once joined)
-  const [live, setLive] = useState<StudentHomeData | null | undefined>(undefined);
+  // the student's classes; the selected one drives the next-viva card (live mode, once joined)
+  const myClasses = useStudentClasses(hasSupabase && !!student.joined);
+  const classId = myClasses.current?.id ?? null;
+  const [liveState, setLiveState] = useState<{ classId: string; data: StudentHomeData | null } | null>(null);
   const [progress, setProgress] = useState<StudentProgress | null>(null);
   useEffect(() => {
-    if (hasSupabase && student.joined) {
-      loadStudentHome().then(
-        setLive,
-        (e) => {
-          console.warn('student home failed', e);
-          setLive(null);
-        },
-      );
-    }
+    if (!hasSupabase || !classId) return;
+    loadStudentHome(classId).then(
+      (data) => setLiveState({ classId, data }),
+      (e) => {
+        console.warn('student home failed', e);
+        setLiveState({ classId, data: null });
+      },
+    );
+  }, [classId]);
+  useEffect(() => {
     if (hasSupabase) loadStudentProgress().then(setProgress, (e) => console.warn('progress failed', e));
-  }, [student.joined]);
+  }, []);
+  const live = liveState && liveState.classId === classId ? liveState.data : undefined;
   const next = !hasSupabase
     ? { title: nextViva.title, line: `Due ${nextViva.due} · ${nextViva.minutes}-minute oral · Pass mark ${nextViva.passMark}%`, reward: nextViva.rewardUsdc }
     : live?.viva
@@ -98,6 +102,33 @@ export default function StudentHome() {
         </Row>
       </Card>
 
+      {myClasses.classes && myClasses.classes.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Txt size={12} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>MY CLASSES</Txt>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {myClasses.classes.map((c) => {
+              const on = c.id === classId;
+              return (
+                <Pressable
+                  key={c.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => myClasses.select(c.id)}
+                  style={[styles.classChip, on && styles.classChipOn]}
+                >
+                  <Txt size={13} weight="bold" color={on ? colors.white : colors.textSoft} numberOfLines={1}>{c.name}</Txt>
+                  {c.school ? <Txt size={11} color={on ? colors.primaryPale : colors.muted} numberOfLines={1}>{c.school}</Txt> : null}
+                </Pressable>
+              );
+            })}
+            <Pressable accessibilityRole="button" onPress={() => router.push('/student/join')} style={[styles.classChip, styles.classChipAdd]}>
+              <Txt size={13} weight="bold" color={colors.primarySoft}>+ Join another</Txt>
+              <Txt size={11} color={colors.muted}>class code</Txt>
+            </Pressable>
+          </ScrollView>
+        </View>
+      ) : null}
+
       {student.joined === false ? (
         <Card tone="highlight" style={{ gap: 10 }}>
           <Txt size={12} weight="bold" color={colors.primarySoft} style={{ letterSpacing: 1 }}>GET STARTED</Txt>
@@ -119,7 +150,12 @@ export default function StudentHome() {
           {live?.taken ? (
             <Button title="See your result" icon="bar-chart-outline" variant="outline" height={48} onPress={() => router.push('/viva/result')} />
           ) : (
-            <Button title="Start viva" icon="mic" height={48} onPress={() => router.push('/viva/live')} />
+            <Button
+              title="Start viva"
+              icon="mic"
+              height={48}
+              onPress={() => router.push(live?.viva ? { pathname: '/viva/live', params: { viva: live.viva.id } } : '/viva/live')}
+            />
           )}
         </Card>
       ) : (
@@ -157,6 +193,19 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
+  classChip: {
+    minWidth: 120,
+    maxWidth: 220,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    gap: 2,
+  },
+  classChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  classChipAdd: { borderStyle: 'dashed', borderColor: colors.highlightBorder, justifyContent: 'center' },
   pointsPill: {
     flexDirection: 'row',
     alignItems: 'center',

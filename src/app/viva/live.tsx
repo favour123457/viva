@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
@@ -26,7 +26,9 @@ export default function VivaLiveScreen() {
 }
 
 function VivaLive() {
-  const s = useVivaSession({ seconds: nextViva.minutes * 60 });
+  // opened from the dashboard with the selected class's viva (otherwise the server picks the newest)
+  const { viva } = useLocalSearchParams<{ viva?: string }>();
+  const s = useVivaSession({ seconds: nextViva.minutes * 60, vivaId: viva });
 
   useEffect(() => {
     s.start();
