@@ -17,7 +17,7 @@ import { colors } from '@/theme';
 
 const roles: { id: Role; title: string; sub: string; icon: IconName; href: Href }[] = [
   { id: 'student', title: 'Student', sub: 'Take vivas, earn points & badges', icon: 'school-outline', href: '/student/home' },
-  { id: 'teacher', title: 'Teacher', sub: 'Set vivas from your course material', icon: 'easel-outline', href: '/teacher/create' },
+  { id: 'teacher', title: 'Teacher', sub: 'Set vivas from your course material', icon: 'easel-outline', href: '/teacher' },
   { id: 'admin', title: 'School admin', sub: 'Register your school, manage staff', icon: 'business-outline', href: '/admin' },
 ];
 

@@ -4,12 +4,15 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
+import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
+import { ClassSwitcher } from '@/components/ClassSwitcher';
 import { TeacherGate } from '@/components/TeacherGate';
 import { Button, Card, Header, Row, Screen, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
 import { callFunction, loadStaffState } from '@/lib/api';
 import { explorerUrl } from '@/lib/solana';
 import { hasSupabase, supabase } from '@/lib/supabase';
+import { useTeacherClasses } from '@/lib/teacher';
 import { colors, fonts } from '@/theme';
 
 type Source = {
@@ -45,6 +48,8 @@ export default function TeacherCreate() {
   const [newLink, setNewLink] = useState('');
   const [notes, setNotes] = useState('');
   const [who, setWho] = useState(hasSupabase ? '' : 'Mrs Bello · Greenfield College');
+  const teacherClasses = useTeacherClasses();
+  const classId = teacherClasses.current?.id;
 
   // header: the signed-in teacher and their school
   useEffect(() => {
@@ -107,6 +112,7 @@ export default function TeacherCreate() {
         title: title.trim(),
         urls: list.map((x) => x.label),
         notes: notes.trim() || undefined,
+        ...(classId && !vivaId ? { class_id: classId } : {}),
         ...(vivaId ? { viva_id: vivaId } : {}),
       });
       setVivaId(r.viva_id);
@@ -170,11 +176,11 @@ export default function TeacherCreate() {
 
 
   return (
-    <Screen>
+    <Screen bottomInset={hasSupabase ? NAV_SPACE : 24} footer={hasSupabase ? <BottomNav variant="teacher" /> : undefined}>
       <Header
         title="New viva"
         subtitle={who || 'Set a viva from your course material'}
-        onBack={() => router.replace('/')}
+        onBack={() => router.replace(hasSupabase ? '/teacher' : '/')}
         right={
           <Pressable accessibilityRole="link" onPress={() => router.push('/teacher/class')}>
             <Txt size={13} weight="semibold" color={colors.primarySoft}>My classes</Txt>
@@ -184,6 +190,24 @@ export default function TeacherCreate() {
 
       <TeacherGate>
         <View style={{ gap: 16 }}>
+          {hasSupabase && teacherClasses.classes ? (
+            <View style={{ gap: 6 }}>
+              <Txt size={12} weight="semibold" color={colors.muted}>For class</Txt>
+              <ClassSwitcher
+                classes={teacherClasses.classes}
+                currentId={classId ?? null}
+                onSelect={(id) => {
+                  teacherClasses.select(id);
+                  setVivaId(null); // a draft belongs to one class
+                }}
+                onCreated={async (id) => {
+                  teacherClasses.select(id);
+                  setVivaId(null);
+                  await teacherClasses.reload();
+                }}
+              />
+            </View>
+          ) : null}
           <Txt size={13} color={colors.textSoft} style={{ lineHeight: 19 }}>
             1. Name the viva  ·  2. Add your material  ·  3. Read it with AI  ·  4. Publish
           </Txt>

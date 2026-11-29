@@ -105,16 +105,13 @@ type AttemptRow = {
   profiles: { full_name: string } | null;
 };
 
-export async function loadTeacherClass(): Promise<TeacherClassData | null> {
+export async function loadTeacherClass(classId?: string | null): Promise<TeacherClassData | null> {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return null;
 
-  const { data: classes, error: cErr } = await supabase
-    .from('classes')
-    .select('id, name')
-    .eq('teacher_id', userData.user.id)
-    .order('created_at')
-    .limit(1);
+  let q = supabase.from('classes').select('id, name').eq('teacher_id', userData.user.id);
+  if (classId) q = q.eq('id', classId);
+  const { data: classes, error: cErr } = await q.order('created_at').limit(1);
   if (cErr) throw new Error(cErr.message);
   const cls = classes?.[0];
   if (!cls) return null;

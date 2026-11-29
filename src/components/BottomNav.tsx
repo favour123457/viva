@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '@/components/ui';
 import { colors } from '@/theme';
 
-const items: { href: Href; icon: IconName; label: string }[] = [
+const studentItems: { href: Href; icon: IconName; label: string }[] = [
   { href: '/student/home', icon: 'home-outline', label: 'Home' },
   { href: '/student/schedule', icon: 'calendar-outline', label: 'Schedule' },
   { href: '/viva/live', icon: 'mic-outline', label: 'Start viva' },
@@ -14,11 +14,19 @@ const items: { href: Href; icon: IconName; label: string }[] = [
   { href: '/student/wallet', icon: 'wallet-outline', label: 'Wallet' },
 ];
 
+const teacherItems: { href: Href; icon: IconName; label: string }[] = [
+  { href: '/teacher', icon: 'home-outline', label: 'Teacher home' },
+  { href: '/teacher/create', icon: 'add-circle-outline', label: 'New viva' },
+  { href: '/teacher/class', icon: 'bar-chart-outline', label: 'Results' },
+  { href: '/teacher/schedule', icon: 'calendar-outline', label: 'Schedule' },
+];
+
 /** Space a scrolling screen should leave at the bottom so content clears the nav. */
 export const NAV_SPACE = 110;
 
-export function BottomNav() {
+export function BottomNav({ variant = 'student' }: { variant?: 'student' | 'teacher' }) {
   const pathname = usePathname();
+  const items = variant === 'teacher' ? teacherItems : studentItems;
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.nav, { bottom: Math.max(insets.bottom, 12) + 8 }]}>

@@ -1,10 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useCallback } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
+import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
+import { ClassSwitcher } from '@/components/ClassSwitcher';
 import { TeacherGate } from '@/components/TeacherGate';
 import { Avatar, Button, Card, Header, Row, Screen, Txt } from '@/components/ui';
 import { classResults } from '@/data/mock';
 import { hasSupabase } from '@/lib/supabase';
+import { useTeacherClasses } from '@/lib/teacher';
 import { loadTeacherClass, useLoader, type ClassAttempt } from '@/lib/vivaData';
 import { colors } from '@/theme';
 
@@ -13,10 +17,10 @@ const toneColor = { ok: colors.success, warn: colors.gold, bad: colors.danger } 
 export default function TeacherClass() {
   if (!hasSupabase) return <MockTeacherClass />;
   return (
-    <Screen>
-      <Header title="My class" subtitle="Live results" />
+    <Screen bottomInset={NAV_SPACE} footer={<BottomNav variant="teacher" />}>
+      <Header title="Results" subtitle="Live results for the selected class" />
       <TeacherGate>
-        <LiveClass />
+        <ClassResults />
       </TeacherGate>
     </Screen>
   );
@@ -38,8 +42,28 @@ function describe(a: ClassAttempt): { text: string; tone: keyof typeof toneColor
   return { text: a.needsReview ? `${base} · review flagged` : base, tone: a.needsReview ? 'warn' : a.passed ? 'ok' : 'bad' };
 }
 
-function LiveClass() {
-  const { data, error, loading, reload } = useLoader(loadTeacherClass, true);
+function ClassResults() {
+  const { classes, current, select, reload } = useTeacherClasses();
+  if (!classes) return <ActivityIndicator color={colors.primarySoft} style={{ marginTop: 32 }} />;
+  return (
+    <View style={{ gap: 16 }}>
+      <ClassSwitcher
+        classes={classes}
+        currentId={current?.id ?? null}
+        onSelect={select}
+        onCreated={async (id) => {
+          select(id);
+          await reload();
+        }}
+      />
+      {current ? <LiveClass key={current.id} classId={current.id} /> : null}
+    </View>
+  );
+}
+
+function LiveClass({ classId }: { classId: string }) {
+  const load = useCallback(() => loadTeacherClass(classId), [classId]);
+  const { data, error, loading, reload } = useLoader(load, true);
 
   if (loading && !data) return <ActivityIndicator color={colors.primarySoft} style={{ marginTop: 32 }} />;
   if (error) return <Txt color={colors.danger}>{error}</Txt>;
