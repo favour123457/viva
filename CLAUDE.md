@@ -152,6 +152,13 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - One-time onboarding slideshow `src/app/onboarding.tsx` (`src/lib/onboarding.ts`), sponsor logos in `BrandLogo.tsx`.
 - ElevenLabs moved to a second account (key + agent in `supabase/functions/.env` → secrets). Its prompt must be ONLY the
   examiner prompt (pasting the whole md adds `{{double_braces}}` as a required variable).
+- `supabase/phase6.sql` (applied 2026-11-29): `school_dashboard()` (admin-only school totals, since RLS hides other
+  teachers' rosters) + `remove_staff()`. Admin = teacher or non-teacher; `/admin` uses `TeacherGate schoolMode="register"`.
+- Students have many classes: `useStudentClasses` (`src/lib/student.ts`, AsyncStorage `viva.student.class`) drives the
+  dashboard, chat (`useClassChat(private, classId)`) and Start viva (`/viva/live?viva=<id>`). Classes screens:
+  `/student/classes`, `/teacher/classes` (searchable `ClassList`). Teacher chat: `/teacher/chat` (`useTeacherChat`).
+- Reminders: `expo-notifications` LOCAL notifications (`src/lib/reminders.ts`, `ReminderCard`), guarded by
+  `requireOptionalNativeModule('ExpoNotificationScheduler')`; needs a build made after it was added.
 - Dev loop: Metro must run WITHOUT `CI=1` (CI mode disables reloads). `adb reverse` is lost when the cable moves.
 
 ## Phases
