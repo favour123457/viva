@@ -31,7 +31,7 @@ paid "assignment helpers" make written assessment easy to game.
 | **App** | Native Android, Expo SDK 58 / React Native 0.88, package `xyz.viva.app` |
 | **Solana Mobile template** | Built on the official [`expo-web3js-minimal`](https://templates.solanamobile.com/templates/mobile/expo-web3js-minimal) template (`npx solana-mobile@latest create`) |
 | **Wallet flow (Mobile Wallet Adapter)** | `@wallet-ui/react-native-web3js`: connect (authorize) → sign a message to link the wallet → `signAndSendTransactions` for **Claim USDC** and **Send VIVA points**. Works with Phantom, Solflare, Seeker wallet |
-| **APK** | [Download the Android APK](https://expo.dev/artifacts/eas/NJEIFxTNTzyQruTYoHNFLvWj-HHMgu_rieSnep5sNDM.apk) (devnet, EAS preview build) |
+| **APK** | [Download the Android APK](https://expo.dev/artifacts/eas/az-f5KPVworb-N_z3MXmW9Kxb6n9r0q4aJT-c3Bemzs.apk) (devnet, EAS preview build) |
 | **Demo video** | See the submission page |
 | **Sponsor tech** | Solana · Solana Mobile (MWA) · ElevenLabs Agents · Firecrawl · Supabase · NVIDIA-hosted LLM |
 | **Public verify API** | `POST https://rsjvgrdrfgunfykzymty.supabase.co/functions/v1/verify-result` `{ "attempt_id": "<uuid>" }` (no auth; the app re-hashes the transcript and compares with Solana) |
