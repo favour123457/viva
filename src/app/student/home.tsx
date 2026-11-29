@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, router, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
@@ -7,6 +8,7 @@ import { Avatar, Button, Card, IconButton, Pill, ProgressBar, Row, Screen, Txt, 
 import { me, nextViva } from '@/data/mock';
 import { useStudent } from '@/lib/student';
 import { hasSupabase } from '@/lib/supabase';
+import { loadStudentHome, type StudentHomeData } from '@/lib/vivaData';
 import { colors } from '@/theme';
 
 const quick: { label: string; icon: IconName; href: Href }[] = [
@@ -20,6 +22,28 @@ const quick: { label: string; icon: IconName; href: Href }[] = [
 
 export default function StudentHome() {
   const student = useStudent();
+  // real class + newest viva (live mode, once joined)
+  const [live, setLive] = useState<StudentHomeData | null | undefined>(undefined);
+  useEffect(() => {
+    if (hasSupabase && student.joined) {
+      loadStudentHome().then(
+        setLive,
+        (e) => {
+          console.warn('student home failed', e);
+          setLive(null);
+        },
+      );
+    }
+  }, [student.joined]);
+  const next = !hasSupabase
+    ? { title: nextViva.title, line: `Due ${nextViva.due} · ${nextViva.minutes}-minute oral · Pass mark ${nextViva.passMark}%`, reward: nextViva.rewardUsdc }
+    : live?.viva
+      ? {
+          title: live.viva.title,
+          line: `${live.viva.dueAt ? `Due ${new Date(live.viva.dueAt).toLocaleDateString()} · ` : ''}${live.viva.minutes}-minute oral · Pass mark ${live.viva.passMark}%`,
+          reward: live.viva.rewardUsdc,
+        }
+      : null;
   // real accounts start from zero; the numbers below are demo data only in demo mode
   const demo = !hasSupabase;
   const stats = demo
@@ -32,6 +56,9 @@ export default function StudentHome() {
         <View style={{ flex: 1 }}>
           <Txt size={13} color={colors.muted}>{student.joined === false ? 'Welcome to Viva' : 'Good evening'}</Txt>
           <Txt size={17} weight="bold">{student.joined === false ? 'New student' : student.name}</Txt>
+          {live ? (
+            <Txt size={12} color={colors.muted} numberOfLines={1}>{[live.className, live.schoolName].filter(Boolean).join(' · ')}</Txt>
+          ) : null}
         </View>
         <Link href="/student/wallet" asChild>
           <Pressable accessibilityRole="button" accessibilityLabel="Points balance" style={styles.pointsPill}>
@@ -65,18 +92,28 @@ export default function StudentHome() {
           </Txt>
           <Button title="Join your class" icon="people-outline" height={48} onPress={() => router.push('/student/join')} />
         </Card>
+      ) : next ? (
+        <Card tone="highlight" style={{ gap: 10 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Txt size={12} weight="bold" color={colors.primarySoft} style={{ letterSpacing: 1 }}>NEXT VIVA</Txt>
+            {next.reward > 0 ? <Pill label={`${next.reward} USDC reward`} color={colors.gold} bg="#3B2A12" /> : null}
+          </Row>
+          <Txt size={18} weight="bold">{next.title}</Txt>
+          <Txt size={13} color={colors.textSoft}>{next.line}</Txt>
+          {live?.taken ? (
+            <Button title="See your result" icon="bar-chart-outline" variant="outline" height={48} onPress={() => router.push('/viva/result')} />
+          ) : (
+            <Button title="Start viva" icon="mic" height={48} onPress={() => router.push('/viva/live')} />
+          )}
+        </Card>
       ) : (
-      <Card tone="highlight" style={{ gap: 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}>
+        <Card style={{ gap: 6 }}>
           <Txt size={12} weight="bold" color={colors.primarySoft} style={{ letterSpacing: 1 }}>NEXT VIVA</Txt>
-          <Pill label={`${nextViva.rewardUsdc} USDC pool`} color={colors.gold} bg="#3B2A12" />
-        </Row>
-        <Txt size={18} weight="bold">{nextViva.title}</Txt>
-        <Txt size={13} color={colors.textSoft}>
-          Due {nextViva.due} · {nextViva.minutes}-minute oral · Pass mark {nextViva.passMark}%
-        </Txt>
-        <Button title="Start viva" icon="mic" height={48} onPress={() => router.push('/viva/live')} />
-      </Card>
+          <Txt weight="bold">{live === undefined ? 'Loading your class…' : 'No viva yet'}</Txt>
+          {live !== undefined ? (
+            <Txt size={13} color={colors.textSoft}>Your teacher hasn’t published a viva for {live?.className ?? 'your class'} yet. Check back soon.</Txt>
+          ) : null}
+        </Card>
       )}
 
       <Txt size={16} weight="bold">Quick access</Txt>

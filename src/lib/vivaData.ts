@@ -188,3 +188,52 @@ export function useLoader<T>(load: () => Promise<T>, enabled: boolean) {
   }, [enabled, reload]);
   return { data, error, loading, reload };
 }
+
+// ---------- student dashboard: their class + the newest published viva ----------
+
+export type StudentHomeData = {
+  className: string;
+  schoolName: string | null;
+  viva: { id: string; title: string; minutes: number; passMark: number; rewardUsdc: number; dueAt: string | null } | null;
+  taken: boolean; // already has a finished attempt on that viva
+};
+
+export async function loadStudentHome(): Promise<StudentHomeData | null> {
+  const uid = (await supabase.auth.getUser()).data.user?.id;
+  if (!uid) return null;
+  const { data: m } = await supabase.from('class_members').select('class_id, joined_at').eq('student_id', uid).order('joined_at', { ascending: false });
+  const classIds = (m ?? []).map((r) => r.class_id);
+  if (!classIds.length) return null;
+  const [{ data: cls }, { data: vivas }] = await Promise.all([
+    supabase.from('classes').select('id, name, school_id').eq('id', classIds[0]).maybeSingle(),
+    supabase
+      .from('vivas')
+      .select('id, title, minutes, pass_mark, reward_usdc, due_at')
+      .in('class_id', classIds)
+      .eq('published', true)
+      .order('created_at', { ascending: false })
+      .limit(1),
+  ]);
+  const { data: school } = cls?.school_id
+    ? await supabase.from('schools').select('name').eq('id', cls.school_id).maybeSingle()
+    : { data: null };
+  const v = vivas?.[0];
+  let taken = false;
+  if (v) {
+    const { count } = await supabase
+      .from('viva_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('viva_id', v.id)
+      .eq('student_id', uid)
+      .in('status', ['submitted', 'grading', 'graded', 'needs_review', 'overridden']);
+    taken = (count ?? 0) > 0;
+  }
+  return {
+    className: cls?.name ?? 'Your class',
+    schoolName: school?.name ?? null,
+    viva: v
+      ? { id: v.id, title: v.title, minutes: v.minutes, passMark: v.pass_mark, rewardUsdc: Number(v.reward_usdc ?? 0), dueAt: v.due_at }
+      : null,
+    taken,
+  };
+}
