@@ -91,6 +91,7 @@ function AuthCard({ onDone }: { onDone: () => void }) {
       await signInWithWallet(mobileWallet);
       onDone();
     } catch (e) {
+      console.warn('wallet sign-in failed', e);
       setError(friendly(e));
     } finally {
       setBusy(false);

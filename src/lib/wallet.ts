@@ -317,7 +317,8 @@ export async function signInWithWallet(wallet: MobileWallet): Promise<SavedWalle
     `URI: ${SIWS_URI}`,
     `Issued At: ${new Date().toISOString()}`,
   ].join('\n');
-  const signature = await wallet.signMessages(new TextEncoder().encode(message));
+  const payload = new TextEncoder().encode(message);
+  const signature = detachSignature(payload, await wallet.signMessages(payload));
   const { error } = await supabase.auth.signInWithWeb3({ chain: 'solana', message, signature });
   if (error) {
     if (/provider is disabled/i.test(error.message)) throw new Error('Wallet sign-in is not switched on for this Viva server yet.');
@@ -327,6 +328,20 @@ export async function signInWithWallet(wallet: MobileWallet): Promise<SavedWalle
   const w: SavedWallet = { address: pk, linked: saved?.address === pk && !!saved?.linked };
   await saveWallet(w);
   return w;
+}
+
+/**
+ * MWA wallets may return the 64-byte Ed25519 signature on its own, or the signed message with the signature
+ * attached (message+signature or signature+message, e.g. Phantom). Supabase wants just the 64 bytes.
+ */
+function detachSignature(message: Uint8Array, signed: Uint8Array): Uint8Array {
+  if (signed.length === 64) return signed;
+  if (signed.length === message.length + 64) {
+    const same = (offset: number) => message.every((b, i) => signed[offset + i] === b);
+    if (same(0)) return signed.slice(message.length); // message + signature
+    if (same(64)) return signed.slice(0, 64); // signature + message
+  }
+  throw new Error(`The wallet returned an unexpected signature (${signed.length} bytes)`);
 }
 
 /** The address of the wallet this Supabase session signed in with, if it is a wallet account. */

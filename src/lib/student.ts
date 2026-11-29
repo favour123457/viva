@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 
 import { me } from '@/data/mock';
+import { hasSupabase } from '@/lib/supabase';
 
 const KEY = 'viva.student';
 export const DEMO_CLASS_CODE = process.env.EXPO_PUBLIC_DEMO_CLASS_CODE ?? 'DEMO01';
@@ -34,11 +35,17 @@ export const initialsOf = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
-/** Name to show on screens: the joined student's, or the mock student's in demo mode. */
-export function useStudentName() {
-  const [name, setName] = useState(me.name);
+/**
+ * The student on this phone: name + whether they've joined a class yet (`joined` is undefined while loading).
+ * Demo mode (no backend) uses the mock student, who is always "joined".
+ */
+export function useStudent() {
+  const [state, setState] = useState<{ name: string; joined: boolean | undefined }>(
+    hasSupabase ? { name: 'Student', joined: undefined } : { name: me.name, joined: true },
+  );
   useEffect(() => {
-    getStudent().then((s) => s?.name && setName(s.name));
+    if (!hasSupabase) return;
+    getStudent().then((s) => setState(s ? { name: s.name, joined: true } : { name: 'Student', joined: false }));
   }, []);
-  return { name, initials: initialsOf(name) };
+  return { ...state, initials: initialsOf(state.name) };
 }

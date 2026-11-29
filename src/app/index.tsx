@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileWallet } from '@wallet-ui/react-native-web3js';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Orb } from '@/components/Orb';
@@ -37,16 +37,8 @@ export default function Welcome() {
   }, []);
 
   const go = () => router.replace(selected.href);
-  // no wallet: students still join their class (anonymous account), teachers sign in with email
-  const withoutWallet = async () => {
-    if (role === 'student' && hasSupabase && !(await getStudent())) return router.push('/student/join');
-    go();
-  };
-
-  // back from the join screen → carry on with the wallet step
-  const { joined } = useLocalSearchParams<{ joined?: string }>();
-  const connectRef = useRef<() => void>(() => {});
-
+  // no wallet: students can still look around and join a class with a name (anonymous account)
+  const withoutWallet = go;
 
   // Solana Mobile: the wallet IS the account. Mobile Wallet Adapter opens the wallet app, which signs a
   // "Sign in with Solana" message; Supabase checks it and opens (or creates) this wallet's Viva account.
@@ -73,19 +65,16 @@ export default function Welcome() {
       if (!address) address = (await signInWithWallet(mobileWallet)).address;
       setWallet(address);
 
-      if (role === 'student') {
-        // 2. first time: name + class code
-        if (!(await getStudent())) {
-          setBusy(false);
-          return router.push('/student/join');
-        }
+      // students in a class: make sure results + rewards go to this wallet. New students go straight to their
+      // dashboard and join a class from there.
+      if (role === 'student' && (await getStudent())) {
         await ensureStudent();
-        // 3. results + rewards go to this wallet
         const saved = await getSavedWallet();
-        if (!saved?.linked) await linkSignedInWallet(address);
+        if (!saved?.linked) await linkSignedInWallet(address).catch((err) => console.warn('link wallet', err));
       }
       go();
     } catch (e) {
+      console.warn('wallet sign-in failed', e);
       const msg = e instanceof Error ? e.message : String(e);
       const text = /no.*wallet.*found|WALLET_NOT_FOUND/i.test(msg)
         ? 'No Solana wallet app found. Install Phantom or Solflare (set to Devnet), then try again.'
@@ -101,13 +90,6 @@ export default function Welcome() {
     }
   };
 
-  useEffect(() => {
-    connectRef.current = connect;
-  });
-  // (after the line above, so connectRef is set when this runs)
-  useEffect(() => {
-    if (joined) connectRef.current();
-  }, [joined]);
 
   return (
     <Screen style={{ paddingTop: 32, gap: 28, flexGrow: 1 }}>

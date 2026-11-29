@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
 import { Avatar, Button, Card, IconButton, Pill, ProgressBar, Row, Screen, Txt, type IconName } from '@/components/ui';
 import { me, nextViva } from '@/data/mock';
-import { useStudentName } from '@/lib/student';
+import { useStudent } from '@/lib/student';
+import { hasSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
 const quick: { label: string; icon: IconName; href: Href }[] = [
@@ -18,19 +19,24 @@ const quick: { label: string; icon: IconName; href: Href }[] = [
 ];
 
 export default function StudentHome() {
-  const student = useStudentName();
+  const student = useStudent();
+  // real accounts start from zero; the numbers below are demo data only in demo mode
+  const demo = !hasSupabase;
+  const stats = demo
+    ? { points: me.points, level: me.level, levelName: me.levelName, xp: me.xp, passed: me.vivasPassed, badges: me.badges, rank: `#${me.classRank}` }
+    : { points: 0, level: 1, levelName: 'Newcomer', xp: 0, passed: 0, badges: 0, rank: '—' };
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
       <Row>
         <Avatar initials={student.initials} size={46} bg="#3B1D7A" ring={colors.primaryBright} />
         <View style={{ flex: 1 }}>
-          <Txt size={13} color={colors.muted}>Good evening</Txt>
-          <Txt size={17} weight="bold">{student.name}</Txt>
+          <Txt size={13} color={colors.muted}>{student.joined === false ? 'Welcome to Viva' : 'Good evening'}</Txt>
+          <Txt size={17} weight="bold">{student.joined === false ? 'New student' : student.name}</Txt>
         </View>
         <Link href="/student/wallet" asChild>
           <Pressable accessibilityRole="button" accessibilityLabel="Points balance" style={styles.pointsPill}>
             <Ionicons name="logo-usd" size={14} color={colors.gold} />
-            <Txt size={14} weight="bold" color={colors.gold}>{me.points.toLocaleString()}</Txt>
+            <Txt size={14} weight="bold" color={colors.gold}>{stats.points.toLocaleString()}</Txt>
           </Pressable>
         </Link>
         <IconButton icon="notifications-outline" label="Notifications" />
@@ -38,17 +44,28 @@ export default function StudentHome() {
 
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Txt weight="bold">Level {me.level} · {me.levelName}</Txt>
-          <Txt size={13} color={colors.muted}>{me.xp} / {me.xpNext.toLocaleString()} XP</Txt>
+          <Txt weight="bold">Level {stats.level} · {stats.levelName}</Txt>
+          <Txt size={13} color={colors.muted}>{stats.xp} / {me.xpNext.toLocaleString()} XP</Txt>
         </Row>
-        <ProgressBar value={(me.xp / me.xpNext) * 100} />
+        <ProgressBar value={(stats.xp / me.xpNext) * 100} />
         <Row style={{ justifyContent: 'space-between' }}>
-          <Stat value={String(me.vivasPassed)} label="Vivas passed" />
-          <Stat value={String(me.badges)} label="Badges" />
-          <Stat value={`#${me.classRank}`} label="In class" />
+          <Stat value={String(stats.passed)} label="Vivas passed" />
+          <Stat value={String(stats.badges)} label="Badges" />
+          <Stat value={stats.rank} label="In class" />
         </Row>
       </Card>
 
+      {student.joined === false ? (
+        <Card tone="highlight" style={{ gap: 10 }}>
+          <Txt size={12} weight="bold" color={colors.primarySoft} style={{ letterSpacing: 1 }}>GET STARTED</Txt>
+          <Txt size={18} weight="bold">Join your class</Txt>
+          <Txt size={13} color={colors.textSoft} style={{ lineHeight: 19 }}>
+            Enter your name and the class code from your teacher to see your vivas, class chat and leaderboard.
+            No code yet? Try the demo class.
+          </Txt>
+          <Button title="Join your class" icon="people-outline" height={48} onPress={() => router.push('/student/join')} />
+        </Card>
+      ) : (
       <Card tone="highlight" style={{ gap: 10 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt size={12} weight="bold" color={colors.primarySoft} style={{ letterSpacing: 1 }}>NEXT VIVA</Txt>
@@ -60,6 +77,7 @@ export default function StudentHome() {
         </Txt>
         <Button title="Start viva" icon="mic" height={48} onPress={() => router.push('/viva/live')} />
       </Card>
+      )}
 
       <Txt size={16} weight="bold">Quick access</Txt>
       <View style={styles.grid}>

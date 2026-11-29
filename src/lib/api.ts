@@ -1,6 +1,6 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 
-import { DEMO_CLASS_CODE, getStudent } from '@/lib/student';
+import { getStudent } from '@/lib/student';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -10,7 +10,7 @@ import { supabase } from '@/lib/supabase';
 export async function ensureStudent(name?: string, classCode?: string) {
   const saved = await getStudent();
   const displayName = name ?? saved?.name ?? 'Student';
-  const code = (classCode ?? saved?.classCode ?? DEMO_CLASS_CODE).trim().toUpperCase();
+  const rawCode = classCode ?? saved?.classCode;
   const { data } = await supabase.auth.getSession();
   let signedIn = !!data.session;
   // A teacher / admin signed in on this (shared) phone must not take the exam as themselves.
@@ -26,6 +26,9 @@ export async function ensureStudent(name?: string, classCode?: string) {
     const { error } = await supabase.auth.signInAnonymously();
     if (error) throw new Error(`Sign-in failed: ${error.message}`);
   }
+  // not in a class yet: they join from the dashboard ("Join your class")
+  if (!rawCode) throw new Error('Join your class first: tap “Join your class” on your dashboard.');
+  const code = rawCode.trim().toUpperCase();
   const { error } = await supabase.rpc('join_class', { code, display_name: displayName });
   if (error) throw new Error(error.message.startsWith('No class') ? error.message : `Could not join class ${code}: ${error.message}`);
 }

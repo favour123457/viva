@@ -6,12 +6,13 @@ import { Orb } from '@/components/Orb';
 import { Button, Card, Header, Screen, Txt } from '@/components/ui';
 import { ensureStudent } from '@/lib/api';
 import { DEMO_CLASS_CODE, getStudent, saveStudent } from '@/lib/student';
+import { linkSignedInWallet, sessionWallet } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
 /**
  * First run for a student: their name + the class code from their teacher. The teacher sees this name in the
  * class list, results, chat and the verify page. "Try the demo class" joins DEMO01 for judges / quick demos.
- * After joining it goes back to the Welcome screen, which carries on with the wallet step.
+ * Opened from the dashboard; after joining it goes back to the dashboard.
  */
 export default function JoinClass() {
   const [name, setName] = useState('');
@@ -38,7 +39,10 @@ export default function JoinClass() {
       const c = classCode.trim().toUpperCase();
       await ensureStudent(n, c);
       await saveStudent({ name: n, classCode: c });
-      router.replace({ pathname: '/', params: { joined: '1' } });
+      // signed in with a wallet: exam results + rewards go to it
+      const w = await sessionWallet();
+      if (w) await linkSignedInWallet(w).catch((err) => console.warn('link wallet', err));
+      router.replace('/student/home');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -48,7 +52,7 @@ export default function JoinClass() {
 
   return (
     <Screen style={{ gap: 20 }}>
-      <Header title="Join your class" subtitle="One time only" onBack={() => router.back()} />
+      <Header title="Join your class" subtitle="Ask your teacher for the class code" onBack={() => (router.canGoBack() ? router.back() : router.replace('/student/home'))} />
       <View style={{ alignItems: 'center' }}>
         <Orb size={84} />
       </View>
