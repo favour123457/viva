@@ -133,6 +133,27 @@ Agentic App, Firecrawl, ElevenLabs, Solana Mobile (Seeker), Supabase, Nigeria lo
 - `npx supabase db query --remote --read-only "<sql>"` works for reads; writes need the user's OK (`--yes`).
 - `supabase/phase3.sql` (applied 2026-11-28): trigger so only the service role can change `profiles.wallet`. Run SQL files with `npx supabase db query --remote --yes -f <file>` (passing SQL as a string silently did nothing).
 
+## Decisions & gotchas (Phase 5: production onboarding)
+- **Wallet = account** (Supabase Web3 auth, Solana): `signInWithWallet` (`src/lib/wallet.ts`) signs a SIWS message via MWA
+  (`detachSignature` handles wallets returning message+signature) → `supabase.auth.signInWithWeb3`. Supabase: Web3 provider
+  on, **Site URL = https://viva.app** (the SIWS domain/URI must match it). No email/password anywhere; teacher name +
+  contact email go in the user's own metadata (`saveStaffContact`). `link-wallet` accepts `via:'web3'` (checks the
+  account's web3 identity, no 2nd signature). wallet-ui's cache restores `account.address` as a STRING → always
+  `new PublicKey(...)`. Android blocks the app's network while the wallet is in front → confirmation polling retries.
+- `supabase/phase5.sql` (applied): `register_school` (→ teacher code), `join_school`, `create_class`, `my_school_admin`,
+  `join_class` saves the student's own name. `schools.teacher_code` is column-revoked from non-admins.
+- Students: sign in → dashboard; "Join your class" card until they join (`src/app/student/join.tsx`, name + class code
+  saved by `src/lib/student.ts`). `ensureStudent()` never auto-joins a class. Dashboard/schedule/badges are live
+  (`loadStudentHome`, `loadSchedule`, `loadStudentProgress` in `vivaData.ts`; badges/points read from Solana).
+- Teachers: `/teacher` dashboard, teacher `BottomNav variant="teacher"`, `ClassSwitcher`; the selected class is shared by
+  all teacher screens (`src/lib/teacher.ts`, AsyncStorage `viva.teacher.class`). `/teacher/schedule`: viva due dates +
+  class events (quick chips, no native date picker). `crawl-material` takes `class_id` and pasted `notes`.
+- `TeacherGate` = wallet sign-in → join/register school → first class (`requireClass={false}` on /admin).
+- One-time onboarding slideshow `src/app/onboarding.tsx` (`src/lib/onboarding.ts`), sponsor logos in `BrandLogo.tsx`.
+- ElevenLabs moved to a second account (key + agent in `supabase/functions/.env` → secrets). Its prompt must be ONLY the
+  examiner prompt (pasting the whole md adds `{{double_braces}}` as a required variable).
+- Dev loop: Metro must run WITHOUT `CI=1` (CI mode disables reloads). `adb reverse` is lost when the cable moves.
+
 ## Phases
 0. Setup: install, typecheck, git, CLAUDE.md. ✅
 1. ElevenLabs voice exam: RN SDK + expo-dev-client, `start-viva` edge function (private agent,
