@@ -23,7 +23,7 @@ type Step = 'checking' | 'auth' | 'school' | 'class' | 'created' | 'in';
  *   sign in / create account  →  join a school with its teacher code (or register the school)  →  first class
  * In mock mode (no .env) it just renders the children with demo data.
  */
-export function TeacherGate({ children }: { children: ReactNode }) {
+export function TeacherGate({ children, requireClass = true }: { children: ReactNode; requireClass?: boolean }) {
   const [step, setStep] = useState<Step>(hasSupabase ? 'checking' : 'in');
   const [staff, setStaff] = useState<StaffState | null>(null);
   const [created, setCreated] = useState<{ name: string; code: string } | null>(null);
@@ -33,9 +33,9 @@ export function TeacherGate({ children }: { children: ReactNode }) {
     setStaff(s);
     if (!s) setStep('auth');
     else if (!s.schoolId || (s.role !== 'teacher' && s.role !== 'admin')) setStep('school');
-    else if (s.classCount === 0) setStep('class');
+    else if (s.classCount === 0 && requireClass) setStep('class');
     else setStep('in');
-  }, []);
+  }, [requireClass]);
   const refresh = useCallback(() => {
     loadStaffState().then(apply, () => setStep('auth'));
   }, [apply]);

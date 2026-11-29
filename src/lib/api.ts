@@ -107,3 +107,33 @@ export async function createClass(name: string): Promise<{ class_id: string; joi
 }
 
 export const signOut = () => supabase.auth.signOut();
+
+export type SchoolOverview = {
+  id: string;
+  name: string;
+  teacherCode: string | null; // only for the school admin
+  onchainAddress: string | null;
+  staff: { id: string; name: string; role: string; wallet: string | null }[];
+  classes: { id: string; name: string; code: string; teacher: string }[];
+};
+
+/** The admin's school: name, teacher code, staff and classes (RLS: admins read their school's rows). */
+export async function loadSchoolOverview(): Promise<SchoolOverview | null> {
+  const { data: rows, error } = await supabase.rpc('my_school_admin');
+  if (error) throw new Error(error.message);
+  const s = (rows as { id: string; name: string; teacher_code: string; onchain_address: string | null }[])?.[0];
+  if (!s) return null;
+  const [{ data: staff }, { data: classes }] = await Promise.all([
+    supabase.from('profiles').select('id, full_name, role, wallet').eq('school_id', s.id).in('role', ['teacher', 'admin']).order('created_at'),
+    supabase.from('classes').select('id, name, join_code, teacher_id').eq('school_id', s.id).order('created_at'),
+  ]);
+  const nameOf = new Map((staff ?? []).map((p) => [p.id, p.full_name]));
+  return {
+    id: s.id,
+    name: s.name,
+    teacherCode: s.teacher_code,
+    onchainAddress: s.onchain_address,
+    staff: (staff ?? []).map((p) => ({ id: p.id, name: p.full_name, role: p.role, wallet: p.wallet })),
+    classes: (classes ?? []).map((c) => ({ id: c.id, name: c.name, code: c.join_code, teacher: nameOf.get(c.teacher_id) ?? 'Teacher' })),
+  };
+}
