@@ -77,8 +77,10 @@ export default {
       .filter((u: unknown): u is string => typeof u === 'string')
       .map((u: string) => u.trim())
       .filter((u: string) => /^https?:\/\/\S+$/i.test(u));
+    // notes the teacher typed or pasted in the app (used as-is, no Firecrawl needed)
+    const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, MAX_SOURCE_CHARS) : '';
     if (!title) return fail('Give the viva a title');
-    if (urls.length === 0) return fail('Add at least one link (http:// or https://)');
+    if (urls.length === 0 && notes.length < 200) return fail('Add a link to your course material, or paste at least a paragraph of notes');
     if (urls.length > MAX_URLS) return fail(`At most ${MAX_URLS} links per viva`);
 
     // --- teacher check: must teach the class (service role bypasses RLS, so check here) ---
@@ -98,14 +100,16 @@ export default {
     classId = classes[0].id;
 
     // --- 1. Firecrawl, two at a time (free tier allows 2 concurrent browsers) ---
-    const key = requireEnv('FIRECRAWL_API_KEY');
-    const results: { source: Source; markdown: string }[] = [];
+    const key = urls.length ? requireEnv('FIRECRAWL_API_KEY') : '';
+    const results: { source: Source; markdown: string }[] = notes
+      ? [{ source: { url: 'notes', ok: true, title: 'Teacher’s notes', chars: notes.length }, markdown: notes }]
+      : [];
     for (let i = 0; i < urls.length; i += 2) {
       results.push(...(await Promise.all(urls.slice(i, i + 2).map((u) => scrape(u, key)))));
     }
     const sources = results.map((r) => r.source);
     const good = results.filter((r) => r.source.ok);
-    if (good.length === 0) return json({ error: 'Could not read any of the links', sources }, 422);
+    if (good.length === 0) return json({ error: 'Could not read any of the links. Check they open in a browser, or paste your notes instead.', sources }, 422);
 
     let combined = '';
     for (const r of good) {

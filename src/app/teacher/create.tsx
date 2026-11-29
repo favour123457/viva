@@ -1,15 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
 import { TeacherGate } from '@/components/TeacherGate';
 import { Button, Card, Header, Row, Screen, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
-import { callFunction } from '@/lib/api';
+import { callFunction, loadStaffState } from '@/lib/api';
 import { explorerUrl } from '@/lib/solana';
-import { hasSupabase } from '@/lib/supabase';
+import { hasSupabase, supabase } from '@/lib/supabase';
 import { colors, fonts } from '@/theme';
 
 type Source = {
@@ -43,6 +43,18 @@ export default function TeacherCreate() {
         ],
   );
   const [newLink, setNewLink] = useState('');
+  const [notes, setNotes] = useState('');
+  const [who, setWho] = useState(hasSupabase ? '' : 'Mrs Bello · Greenfield College');
+
+  // header: the signed-in teacher and their school
+  useEffect(() => {
+    if (!hasSupabase) return;
+    loadStaffState().then(async (st) => {
+      if (!st?.schoolId) return;
+      const { data } = await supabase.from('schools').select('name').eq('id', st.schoolId).maybeSingle();
+      setWho([st.name, data?.name].filter(Boolean).join(' · '));
+    });
+  }, []);
   const [minutes, setMinutes] = useState(String(nextViva.minutes));
   const [passMark, setPassMark] = useState(String(nextViva.passMark));
   const [pool, setPool] = useState(true);
@@ -75,14 +87,26 @@ export default function TeacherCreate() {
 
   // Firecrawl reads every link, then Claude writes topics + a marking guide (Edge Function `crawl-material`)
   const readMaterial = async () => {
-    if (!title.trim()) return Alert.alert('Add a title first');
-    if (sources.length === 0) return Alert.alert('Add at least one link');
+    if (!title.trim()) return Alert.alert('Add a title first', 'For example “Biology 201 · Cellular respiration”.');
+    // a link pasted but not added yet counts too
+    let list = sources;
+    const pending = newLink.trim();
+    if (pending) {
+      if (!/^https?:\/\//i.test(pending)) return Alert.alert('Add a full link', 'Links must start with https:// (PDF links work too).');
+      list = [...sources, { id: String(Date.now()), label: pending, kind: kindOf(pending), status: 'pending' }];
+      setSources(list);
+      setNewLink('');
+    }
+    if (list.length === 0 && notes.trim().length < 200) {
+      return Alert.alert('Add your course material', 'Paste a link to your notes, slides or a PDF, or paste at least a paragraph of notes.');
+    }
     setReading(true);
     setSources((s) => s.map((x) => ({ ...x, status: 'reading', error: undefined })));
     try {
       const r = await callFunction<CrawlResponse>('crawl-material', {
         title: title.trim(),
-        urls: sources.map((x) => x.label),
+        urls: list.map((x) => x.label),
+        notes: notes.trim() || undefined,
         ...(vivaId ? { viva_id: vivaId } : {}),
       });
       setVivaId(r.viva_id);
@@ -149,7 +173,7 @@ export default function TeacherCreate() {
     <Screen>
       <Header
         title="New viva"
-        subtitle="Mrs Bello · Greenfield College"
+        subtitle={who || 'Set a viva from your course material'}
         onBack={() => router.replace('/')}
         right={
           <Pressable accessibilityRole="link" onPress={() => router.push('/teacher/class')}>
@@ -160,12 +184,22 @@ export default function TeacherCreate() {
 
       <TeacherGate>
         <View style={{ gap: 16 }}>
-          <Field label="Title">
-            <TextInput value={title} onChangeText={setTitle} style={styles.input} accessibilityLabel="Title" />
+          <Txt size={13} color={colors.textSoft} style={{ lineHeight: 19 }}>
+            1. Name the viva  ·  2. Add your material  ·  3. Read it with AI  ·  4. Publish
+          </Txt>
+          <Field label="1. Title">
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="e.g. Biology 201 · Cellular respiration"
+              placeholderTextColor={colors.faint}
+              style={styles.input}
+              accessibilityLabel="Title"
+            />
           </Field>
 
           <View style={{ gap: 8 }}>
-            <Txt size={12} weight="semibold" color={colors.muted}>Course material</Txt>
+            <Txt size={12} weight="semibold" color={colors.muted}>2. Course material: links to notes, slides or PDFs</Txt>
             {sources.map((s) => (
               <Row key={s.id} gap={10} style={styles.source}>
                 <Ionicons name={s.kind === 'pdf' ? 'document-text-outline' : 'link-outline'} size={16} color={colors.primarySoft} />
@@ -176,6 +210,15 @@ export default function TeacherCreate() {
                   color={s.status === 'read' ? colors.success : s.status === 'failed' ? colors.danger : colors.gold}>
                   {statusText[s.status]}
                 </Txt>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${s.label}`}
+                  hitSlop={10}
+                  disabled={reading}
+                  onPress={() => setSources((list) => list.filter((x) => x.id !== s.id))}
+                >
+                  <Ionicons name="close" size={16} color={colors.muted} />
+                </Pressable>
               </Row>
             ))}
             <Row gap={8}>
@@ -195,14 +238,26 @@ export default function TeacherCreate() {
               <Txt key={s.id} size={12} color={colors.danger}>{s.label}: {s.error}</Txt>
             ))}
             {hasSupabase ? (
-              <Button
-                title={reading ? 'Reading with Firecrawl…' : vivaId ? 'Read material again' : 'Read material'}
-                icon="sparkles-outline"
-                variant="outline"
-                height={44}
-                disabled={reading || sources.length === 0}
-                onPress={readMaterial}
-              />
+              <>
+                <Txt size={12} weight="semibold" color={colors.muted}>…or paste your notes</Txt>
+                <TextInput
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Paste the lesson notes students should know (a few paragraphs or more)"
+                  placeholderTextColor={colors.faint}
+                  multiline
+                  textAlignVertical="top"
+                  style={[styles.input, { height: 120, paddingTop: 12 }]}
+                  accessibilityLabel="Notes"
+                />
+                <Button
+                  title={reading ? 'Reading with Firecrawl…' : vivaId ? '3. Read material again' : '3. Read material with AI'}
+                  icon="sparkles-outline"
+                  height={46}
+                  disabled={reading}
+                  onPress={readMaterial}
+                />
+              </>
             ) : null}
           </View>
 
@@ -271,7 +326,12 @@ export default function TeacherCreate() {
             <Switch value={pool} onValueChange={setPool} trackColor={{ true: colors.gold, false: colors.border }} thumbColor={pool ? colors.goldBg : colors.muted} accessibilityLabel="Reward pool" />
           </Card>
 
-          <Button title={publishing ? 'Publishing…' : 'Publish viva to class'} disabled={publishing || reading} onPress={publish} />
+          <Button
+            title={publishing ? 'Publishing…' : '4. Publish viva to class'}
+            variant={vivaId || !hasSupabase ? 'primary' : 'outline'}
+            disabled={publishing || reading}
+            onPress={publish}
+          />
         </View>
       </TeacherGate>
     </Screen>
