@@ -283,3 +283,44 @@ export async function loadStudentProgress(): Promise<StudentProgress> {
     wallet,
   };
 }
+
+// ---------- student schedule: published vivas (+ due dates) and class events ----------
+
+export type ScheduleEntry = {
+  id: string;
+  at: Date | null; // null = open now, no due date
+  title: string;
+  sub: string;
+  tag?: string;
+  kind: 'viva' | 'event';
+  taken?: boolean;
+};
+
+export async function loadSchedule(): Promise<ScheduleEntry[]> {
+  const uid = (await supabase.auth.getUser()).data.user?.id;
+  if (!uid) return [];
+  const { data: m } = await supabase.from('class_members').select('class_id').eq('student_id', uid);
+  const classIds = (m ?? []).map((r) => r.class_id);
+  if (!classIds.length) return [];
+  const [{ data: vivas }, { data: events }, { data: mine }] = await Promise.all([
+    supabase.from('vivas').select('id, title, minutes, pass_mark, reward_usdc, due_at').in('class_id', classIds).eq('published', true),
+    supabase.from('events').select('id, title, kind, starts_at').in('class_id', classIds),
+    supabase.from('viva_attempts').select('viva_id').eq('student_id', uid).in('status', ['submitted', 'grading', 'graded', 'needs_review', 'overridden']),
+  ]);
+  const taken = new Set((mine ?? []).map((a) => a.viva_id));
+  const out: ScheduleEntry[] = (vivas ?? []).map((v) => ({
+    id: v.id,
+    at: v.due_at ? new Date(v.due_at) : null,
+    title: v.title,
+    sub: taken.has(v.id)
+      ? 'Taken · see your result'
+      : `${v.minutes}-minute viva · pass mark ${v.pass_mark}%${v.due_at ? ' · closes today' : ' · open now'}`,
+    tag: Number(v.reward_usdc) > 0 ? `${Number(v.reward_usdc)} USDC` : undefined,
+    kind: 'viva',
+    taken: taken.has(v.id),
+  }));
+  for (const e of events ?? []) {
+    out.push({ id: e.id, at: new Date(e.starts_at), title: e.title, sub: e.kind === 'study_group' ? 'Study group' : 'Class', kind: 'event' });
+  }
+  return out;
+}

@@ -7,6 +7,7 @@ import { Orb } from '@/components/Orb';
 import { Button, Card, IconButton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
 import { formatClock, isMockSession, mockReason, useVivaSession } from '@/lib/useVivaSession';
+import { hasSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
 // The ElevenLabs hooks need this provider above them. Loaded lazily: importing the SDK
@@ -68,7 +69,7 @@ function VivaLive() {
       <Row>
         <IconButton icon="close" label="Leave viva" onPress={() => router.back()} />
         <View style={{ flex: 1 }}>
-          <Txt size={16} weight="bold" numberOfLines={1}>{s.title ?? nextViva.title}</Txt>
+          <Txt size={16} weight="bold" numberOfLines={1}>{s.title ?? (hasSupabase ? 'Your viva' : nextViva.title)}</Txt>
           <Txt size={13} color={colors.muted}>Question {s.question} of {s.totalQuestions}</Txt>
         </View>
         <View style={styles.clock}>
