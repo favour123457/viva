@@ -136,10 +136,32 @@ export async function deleteClassEvent(id: string) {
   if (error) throw new Error(error.message);
 }
 
-/** Quick date choices (no native date picker needed): day offset + hour. */
-export function atDay(offsetDays: number, hour: number) {
+/** Quick date choices (no native date picker needed): day offset + hour (+ minute). */
+export function atDay(offsetDays: number, hour: number, minute = 0) {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
-  d.setHours(hour, 0, 0, 0);
+  d.setHours(hour, minute, 0, 0);
   return d;
+}
+
+/** "14:30" / "9:05" → [14, 30]; null if it isn't a valid 24-hour time. */
+export function parseTime(text: string): [number, number] | null {
+  const m = text.trim().match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? [h, min] : null;
+}
+
+/** "25/12" or "25/12/2026" → days from today (null if invalid or in the past). */
+export function parseDayOffset(text: string): number | null {
+  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+  if (!m) return null;
+  const now = new Date();
+  const d = new Date(m[3] ? Number(m[3]) : now.getFullYear(), Number(m[2]) - 1, Number(m[1]));
+  if (d.getDate() !== Number(m[1])) return null; // e.g. 31/02
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!m[3] && d < today) d.setFullYear(d.getFullYear() + 1); // "05/01" in December = next year
+  const days = Math.round((d.getTime() - today.getTime()) / 86_400_000);
+  return days >= 0 ? days : null;
 }

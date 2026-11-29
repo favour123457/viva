@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
+import { ReminderCard } from '@/components/ReminderCard';
 import { Card, IconButton, Pill, Row, Screen, Txt } from '@/components/ui';
 import { scheduleDays, scheduleItems } from '@/data/mock';
 import { hasSupabase } from '@/lib/supabase';
@@ -36,6 +37,21 @@ function LiveSchedule() {
     .filter((e) => (e.at ? sameDay(e.at, day) : sameDay(day, today) && !e.taken))
     .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
   const upcoming = (data ?? []).filter((e) => e.at && e.at > today && !week.some((d) => sameDay(d, e.at!))).slice(0, 5);
+  // phone reminders: everything with a time that hasn't been taken yet
+  const reminders = useMemo(
+    () =>
+      data
+        ? data
+            .filter((e) => e.at && !e.taken)
+            .map((e) => ({
+              key: `${e.kind}:${e.id}`,
+              title: e.kind === 'viva' ? `${e.title} closes soon` : e.title,
+              body: e.kind === 'viva' ? 'Take your viva on Viva before it closes.' : `${e.sub} at ${timeOf(e.at)}`,
+              at: e.at!,
+            }))
+        : null,
+    [data],
+  );
 
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
@@ -76,6 +92,8 @@ function LiveSchedule() {
           <Entry key={it.id} it={it} />
         ))}
       </View>
+
+      <ReminderCard items={reminders} />
 
       {upcoming.length ? (
         <>

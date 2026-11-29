@@ -18,6 +18,7 @@ const quick: { label: string; icon: IconName; href: Href }[] = [
   { label: 'Leaderboard', icon: 'trophy-outline', href: '/student/leaderboard' },
   { label: 'Badges', icon: 'ribbon-outline', href: '/student/achievements' },
   { label: 'Wallet', icon: 'wallet-outline', href: '/student/wallet' },
+  { label: 'My classes', icon: 'people-outline', href: '/student/classes' },
 ];
 
 export default function StudentHome() {
@@ -104,7 +105,12 @@ export default function StudentHome() {
 
       {myClasses.classes && myClasses.classes.length > 0 ? (
         <View style={{ gap: 8 }}>
-          <Txt size={12} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>MY CLASSES</Txt>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Txt size={12} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>MY CLASSES</Txt>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/student/classes')} hitSlop={8}>
+              <Txt size={13} weight="semibold" color={colors.primarySoft}>See all ({myClasses.classes.length}) →</Txt>
+            </Pressable>
+          </Row>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {myClasses.classes.map((c) => {
               const on = c.id === classId;

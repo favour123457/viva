@@ -67,6 +67,7 @@ function Dashboard() {
     });
 
   const actions: { label: string; icon: IconName; href: Href; show?: boolean }[] = [
+    { label: 'Classes', icon: 'people-outline', href: '/teacher/classes' },
     { label: 'New viva', icon: 'add-circle-outline', href: '/teacher/create' },
     { label: 'Results', icon: 'bar-chart-outline', href: '/teacher/class' },
     { label: 'Schedule', icon: 'calendar-outline', href: '/teacher/schedule' },
@@ -86,7 +87,12 @@ function Dashboard() {
       </Row>
 
       <View style={{ gap: 8 }}>
-        <Txt size={12} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>YOUR CLASSES</Txt>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt size={12} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>YOUR CLASSES</Txt>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/teacher/classes')} hitSlop={8}>
+            <Txt size={13} weight="semibold" color={colors.primarySoft}>See all ({classes.length}) →</Txt>
+          </Pressable>
+        </Row>
         <ClassSwitcher
           classes={classes}
           currentId={current?.id ?? null}

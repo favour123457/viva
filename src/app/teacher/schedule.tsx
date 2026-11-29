@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput,
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
 import { ClassSwitcher } from '@/components/ClassSwitcher';
+import { ReminderCard } from '@/components/ReminderCard';
 import { TeacherGate } from '@/components/TeacherGate';
 import { Button, Card, Header, Row, Screen, Txt } from '@/components/ui';
 import {
@@ -12,6 +13,8 @@ import {
   deleteClassEvent,
   loadClassEvents,
   loadClassVivas,
+  parseDayOffset,
+  parseTime,
   setVivaDue,
   useTeacherClasses,
   type ClassEvent,
@@ -27,7 +30,7 @@ const DAYS = [
   { label: 'Next week', offset: 7 },
   { label: 'In 2 weeks', offset: 14 },
 ];
-const HOURS = [8, 10, 12, 14, 16, 18, 20];
+const QUICK_TIMES = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'];
 const KINDS = [
   { id: 'class', label: 'Class' },
   { id: 'study_group', label: 'Study group' },
@@ -76,6 +79,16 @@ function ScheduleBody() {
       />
       {current ? (
         <>
+          <ReminderCard
+            items={
+              vivas && events
+                ? [
+                    ...vivas.filter((v) => v.dueAt).map((v) => ({ key: `due:${v.id}`, title: `${v.title} closes soon`, body: `${current.name}: the viva closes ${fmt(v.dueAt!)}`, at: new Date(v.dueAt!) })),
+                    ...events.map((e) => ({ key: `event:${e.id}`, title: e.title, body: `${current.name} · ${fmt(e.startsAt)}`, at: new Date(e.startsAt) })),
+                  ]
+                : null
+            }
+          />
           <DueDates vivas={vivas} onChanged={() => load(current.id)} />
           <Events classId={current.id} events={events} onChanged={() => load(current.id)} />
         </>
@@ -86,8 +99,8 @@ function ScheduleBody() {
 
 function DueDates({ vivas, onChanged }: { vivas: ClassViva[] | null; onChanged: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [day, setDay] = useState(1);
-  const [hour, setHour] = useState(18);
+  const [when, setWhen] = useState<WhenValue>({ day: 1, dateText: '', time: '18:00' });
+  const due = resolveWhen(when);
 
   const save = async (v: ClassViva, due: Date | null) => {
     try {
@@ -121,11 +134,10 @@ function DueDates({ vivas, onChanged }: { vivas: ClassViva[] | null; onChanged: 
           </Row>
           {open === v.id ? (
             <View style={{ gap: 10 }}>
-              <Chips items={DAYS.map((d) => ({ key: String(d.offset), label: d.label }))} value={String(day)} onChange={(k) => setDay(Number(k))} />
-              <Chips items={HOURS.map((h) => ({ key: String(h), label: `${String(h).padStart(2, '0')}:00` }))} value={String(hour)} onChange={(k) => setHour(Number(k))} />
-              <Txt size={12} color={colors.textSoft}>Closes {fmt(atDay(day, hour))}</Txt>
+              <WhenPicker value={when} onChange={setWhen} />
+              <Txt size={12} color={due.date ? colors.textSoft : colors.danger}>{due.date ? `Closes ${fmt(due.date)}` : due.error}</Txt>
               <Row gap={10}>
-                <Button title="Save" height={42} style={{ flex: 1 }} onPress={() => save(v, atDay(day, hour))} />
+                <Button title="Save" height={42} style={{ flex: 1 }} disabled={!due.date} onPress={() => due.date && save(v, due.date)} />
                 {v.dueAt ? <Button title="Remove" variant="outline" height={42} style={{ flex: 1 }} onPress={() => save(v, null)} /> : null}
               </Row>
             </View>
@@ -139,15 +151,16 @@ function DueDates({ vivas, onChanged }: { vivas: ClassViva[] | null; onChanged: 
 function Events({ classId, events, onChanged }: { classId: string; events: ClassEvent[] | null; onChanged: () => void }) {
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState('class');
-  const [day, setDay] = useState(1);
-  const [hour, setHour] = useState(10);
+  const [when, setWhen] = useState<WhenValue>({ day: 1, dateText: '', time: '10:00' });
+  const at = resolveWhen(when);
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
     if (title.trim().length < 2) return Alert.alert('Add a title', 'For example “Revision class: Krebs cycle”.');
+    if (!at.date) return Alert.alert('Check the date and time', at.error ?? '');
     setBusy(true);
     try {
-      await addClassEvent(classId, title, kind, atDay(day, hour));
+      await addClassEvent(classId, title, kind, at.date);
       setTitle('');
       onChanged();
     } catch (e) {
@@ -190,11 +203,64 @@ function Events({ classId, events, onChanged }: { classId: string; events: Class
           accessibilityLabel="Event title"
         />
         <Chips items={KINDS.map((k) => ({ key: k.id, label: k.label }))} value={kind} onChange={setKind} />
-        <Chips items={DAYS.map((d) => ({ key: String(d.offset), label: d.label }))} value={String(day)} onChange={(k) => setDay(Number(k))} />
-        <Chips items={HOURS.map((h) => ({ key: String(h), label: `${String(h).padStart(2, '0')}:00` }))} value={String(hour)} onChange={(k) => setHour(Number(k))} />
-        <Txt size={12} color={colors.textSoft}>{fmt(atDay(day, hour))}</Txt>
+        <WhenPicker value={when} onChange={setWhen} />
+        <Txt size={12} color={at.date ? colors.textSoft : colors.danger}>{at.date ? fmt(at.date) : at.error}</Txt>
         <Button title={busy ? 'Adding…' : 'Add to class schedule'} disabled={busy} height={46} onPress={add} />
       </Card>
+    </View>
+  );
+}
+
+type WhenValue = { day: number; dateText: string; time: string };
+
+/** day (quick chips or a typed DD/MM date) + a typed HH:MM time → a Date, or an error to show */
+function resolveWhen(v: WhenValue): { date: Date | null; error?: string } {
+  const t = parseTime(v.time);
+  if (!t) return { date: null, error: 'Type the time as HH:MM, e.g. 14:30' };
+  const offset = v.dateText.trim() ? parseDayOffset(v.dateText) : v.day;
+  if (offset == null) return { date: null, error: 'Type the date as DD/MM, e.g. 05/12' };
+  const d = atDay(offset, t[0], t[1]);
+  if (d.getTime() < Date.now()) return { date: null, error: 'That time has already passed today' };
+  return { date: d };
+}
+
+function WhenPicker({ value, onChange }: { value: WhenValue; onChange: (v: WhenValue) => void }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Chips
+        items={DAYS.map((d) => ({ key: String(d.offset), label: d.label }))}
+        value={value.dateText.trim() ? '' : String(value.day)}
+        onChange={(k) => onChange({ ...value, day: Number(k), dateText: '' })}
+      />
+      <Row gap={8}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Txt size={11} weight="semibold" color={colors.muted}>Other date</Txt>
+          <TextInput
+            value={value.dateText}
+            onChangeText={(t) => onChange({ ...value, dateText: t })}
+            placeholder="DD/MM"
+            placeholderTextColor={colors.faint}
+            keyboardType="numbers-and-punctuation"
+            maxLength={10}
+            style={styles.input}
+            accessibilityLabel="Other date, day and month"
+          />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Txt size={11} weight="semibold" color={colors.muted}>Time (24h)</Txt>
+          <TextInput
+            value={value.time}
+            onChangeText={(t) => onChange({ ...value, time: t })}
+            placeholder="HH:MM"
+            placeholderTextColor={colors.faint}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+            style={styles.input}
+            accessibilityLabel="Time, hours and minutes"
+          />
+        </View>
+      </Row>
+      <Chips items={QUICK_TIMES.map((t) => ({ key: t, label: t }))} value={value.time} onChange={(t) => onChange({ ...value, time: t })} />
     </View>
   );
 }

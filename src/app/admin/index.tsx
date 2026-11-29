@@ -116,6 +116,9 @@ function LiveAdmin() {
 
       <Row style={{ justifyContent: 'space-between' }}>
         <Txt weight="bold">Classes ({o.classes.length})</Txt>
+        <Pressable accessibilityRole="link" onPress={() => router.push('/teacher/classes')}>
+          <Txt size={13} weight="semibold" color={colors.primarySoft}>Search →</Txt>
+        </Pressable>
         <Pressable accessibilityRole="link" onPress={reload}>
           <Txt size={13} weight="semibold" color={colors.primarySoft}>{loading ? 'Refreshing…' : 'Refresh'}</Txt>
         </Pressable>
