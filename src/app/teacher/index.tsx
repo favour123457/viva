@@ -70,6 +70,7 @@ function Dashboard() {
     { label: 'New viva', icon: 'add-circle-outline', href: '/teacher/create' },
     { label: 'Results', icon: 'bar-chart-outline', href: '/teacher/class' },
     { label: 'Schedule', icon: 'calendar-outline', href: '/teacher/schedule' },
+    { label: 'Chat', icon: 'chatbox-outline', href: '/teacher/chat' },
     { label: 'School', icon: 'business-outline', href: '/admin', show: me?.role === 'admin' },
   ];
 

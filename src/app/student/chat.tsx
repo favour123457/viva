@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Header, IconButton, Row, Segmented, Txt } from '@/components/ui';
+import { ChatBubble as Bubble } from '@/components/ChatBubble';
+import { Header, IconButton, Row, Segmented, Txt } from '@/components/ui';
 import { chat as seed, type ChatMessage } from '@/data/mock';
 import { useClassChat } from '@/lib/chat';
 import { hasSupabase } from '@/lib/supabase';
@@ -19,7 +20,7 @@ type TabProps = { tab: string; setTab: (t: string) => void };
 
 /** Supabase Realtime: messages from classmates appear instantly. */
 function LiveChat({ tab, setTab }: TabProps) {
-  const { messages, send, error, className } = useClassChat(tab === 'Ask teacher');
+  const { messages, send, error, className, teacherName, pinned } = useClassChat(tab === 'Ask teacher');
   return (
     <ChatView
       tab={tab}
@@ -27,6 +28,8 @@ function LiveChat({ tab, setTab }: TabProps) {
       title={className || 'Class chat'}
       messages={messages}
       error={error}
+      pinned={pinned}
+      teacherName={teacherName}
       onSend={(text) => send(text).catch((e) => Alert.alert('Not sent', e instanceof Error ? e.message : String(e)))}
     />
   );
@@ -40,16 +43,20 @@ function MockChat({ tab, setTab }: TabProps) {
       setTab={setTab}
       title="SS2 Gold · Biology"
       messages={messages}
+      pinned="Viva closes Friday 6pm. Score 70%+ to share the 5 USDC pool."
+      teacherName="Mrs Bello"
       onSend={(text) => setMessages((m) => [...m, { id: String(Date.now()), type: 'msg', from: 'You', initials: 'AO', role: 'me', text }])}
     />
   );
 }
 
-function ChatView({ tab, setTab, title, messages, onSend, error }: TabProps & {
+function ChatView({ tab, setTab, title, messages, onSend, error, pinned, teacherName }: TabProps & {
   title: string;
   messages: ChatMessage[];
   onSend: (text: string) => void;
   error?: string | null;
+  pinned?: string | null;
+  teacherName?: string;
 }) {
   const [draft, setDraft] = useState('');
   const send = () => {
@@ -63,14 +70,20 @@ function ChatView({ tab, setTab, title, messages, onSend, error }: TabProps & {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 12 }}>
-          <Header title={title} subtitle={error ? error : hasSupabase ? 'Live · messages appear instantly' : '32 students · Mrs Bello online'} />
+          <Header
+            title={title}
+            subtitle={error ? error : hasSupabase ? (tab === 'Class' ? 'Live · messages appear instantly' : `Only you and ${teacherName || 'your teacher'} see this`) : '32 students · Mrs Bello online'}
+          />
           <Segmented options={['Class', 'Ask teacher']} value={tab} onChange={setTab} />
-          <View style={styles.pinned}>
-            <Ionicons name="pin-outline" size={18} color={colors.primaryPale} />
-            <Txt size={13} style={{ flex: 1, lineHeight: 19 }}>
-              <Txt size={13} weight="bold">Mrs Bello: </Txt>Viva closes Friday 6pm. Score 70%+ to share the 5 USDC pool.
-            </Txt>
-          </View>
+          {pinned ? (
+            <View style={styles.pinned}>
+              <Ionicons name="pin-outline" size={18} color={colors.primaryPale} />
+              <Txt size={13} style={{ flex: 1, lineHeight: 19 }}>
+                {teacherName ? <Txt size={13} weight="bold">{teacherName}: </Txt> : null}
+                {pinned}
+              </Txt>
+            </View>
+          ) : null}
         </View>
 
         <FlatList
@@ -82,12 +95,12 @@ function ChatView({ tab, setTab, title, messages, onSend, error }: TabProps & {
         />
 
         <Row gap={8} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-          <IconButton icon="add" label="Attach file" color={colors.primarySoft} />
+          {hasSupabase ? null : <IconButton icon="add" label="Attach file" color={colors.primarySoft} />}
           <TextInput
             value={draft}
             onChangeText={setDraft}
             onSubmitEditing={send}
-            placeholder={tab === 'Class' ? 'Message the class' : 'Ask Mrs Bello privately'}
+            placeholder={tab === 'Class' ? 'Message the class' : `Ask ${teacherName || 'your teacher'} privately`}
             placeholderTextColor={colors.faint}
             accessibilityLabel="Message"
             style={styles.input}
@@ -97,41 +110,6 @@ function ChatView({ tab, setTab, title, messages, onSend, error }: TabProps & {
         </Row>
       </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-function Bubble({ m }: { m: ChatMessage }) {
-  if (m.type === 'event') {
-    return (
-      <View style={styles.event}>
-        <Txt size={12} color={colors.gold}>{m.text}</Txt>
-      </View>
-    );
-  }
-  if (m.role === 'me') {
-    return (
-      <View style={{ alignItems: 'flex-end' }}>
-        <View style={[styles.bubble, styles.mine]}>
-          <Txt size={14} color={colors.white} style={{ lineHeight: 20 }}>{m.text}</Txt>
-        </View>
-      </View>
-    );
-  }
-  const teacher = m.role === 'teacher';
-  return (
-    <Row gap={8} style={{ alignItems: 'flex-end' }}>
-      <Avatar initials={m.initials} size={32} bg={teacher ? '#3B2A12' : colors.border} color={teacher ? colors.gold : colors.text} />
-      <View style={[styles.bubble, styles.theirs, teacher && { borderColor: colors.highlightBorder }]}>
-        <Txt size={12} weight="bold" color={teacher ? colors.gold : colors.primarySoft}>{teacher ? `${m.from} · Teacher` : m.from}</Txt>
-        <Txt size={14} style={{ lineHeight: 20 }}>{m.text}</Txt>
-        {m.file ? (
-          <Row gap={8} style={styles.file}>
-            <Ionicons name="document-text-outline" size={18} color={colors.primarySoft} />
-            <Txt size={12}>{m.file}</Txt>
-          </Row>
-        ) : null}
-      </View>
-    </Row>
   );
 }
 
@@ -145,19 +123,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.highlight,
     borderWidth: 1,
     borderColor: colors.highlightBorder,
-  },
-  bubble: { maxWidth: 260, paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
-  mine: { backgroundColor: colors.primary, borderRadius: 16, borderBottomRightRadius: 4 },
-  theirs: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, borderBottomLeftRadius: 4 },
-  file: { marginTop: 8, padding: 8, borderRadius: 10, backgroundColor: colors.bg },
-  event: {
-    alignSelf: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: colors.goldBg,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
   },
   input: {
     flex: 1,

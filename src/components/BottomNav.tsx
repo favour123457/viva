@@ -19,6 +19,7 @@ const teacherItems: { href: Href; icon: IconName; label: string }[] = [
   { href: '/teacher/create', icon: 'add-circle-outline', label: 'New viva' },
   { href: '/teacher/class', icon: 'bar-chart-outline', label: 'Results' },
   { href: '/teacher/schedule', icon: 'calendar-outline', label: 'Schedule' },
+  { href: '/teacher/chat', icon: 'chatbox-outline', label: 'Class chat' },
 ];
 
 /** Space a scrolling screen should leave at the bottom so content clears the nav. */
