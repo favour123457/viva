@@ -31,16 +31,31 @@ paid "assignment helpers" make written assessment easy to game.
 | **App** | Native Android, Expo SDK 58 / React Native 0.88, package `xyz.viva.app` |
 | **Solana Mobile template** | Built on the official [`expo-web3js-minimal`](https://templates.solanamobile.com/templates/mobile/expo-web3js-minimal) template (`npx solana-mobile@latest create`) |
 | **Wallet flow (Mobile Wallet Adapter)** | `@wallet-ui/react-native-web3js`: connect (authorize) → sign a message to link the wallet → `signAndSendTransactions` for **Claim USDC** and **Send VIVA points**. Works with Phantom, Solflare, Seeker wallet |
-| **APK** | See the latest GitHub release / submission link (Android, devnet) |
+| **APK** | [Download the Android APK](https://expo.dev/artifacts/eas/NJEIFxTNTzyQruTYoHNFLvWj-HHMgu_rieSnep5sNDM.apk) (devnet, EAS preview build) |
 | **Demo video** | See the submission page |
 | **Sponsor tech** | Solana · Solana Mobile (MWA) · ElevenLabs Agents · Firecrawl · Supabase · NVIDIA-hosted LLM |
 | **Public verify API** | `POST https://rsjvgrdrfgunfykzymty.supabase.co/functions/v1/verify-result` `{ "attempt_id": "<uuid>" }` (no auth; the app re-hashes the transcript and compares with Solana) |
 
-**Try the wallet flow:** install the APK, set Phantom/Solflare to **Devnet**, open Viva → *Student* → *Continue with
-wallet* (approve + sign the link message). Your wallet receives a little devnet SOL for fees. Pass a viva (≥ the pass
-mark) → **Claim 5 USDC** (devnet test-USDC) → *Verify credential*.
+**Try it in 30 seconds:** install the APK → swipe the intro → pick **Demo** to explore every screen (student, teacher,
+admin) on sample data, no wallet needed.
+
+**Try the real wallet flow:** set Phantom/Solflare to **Devnet** → *Student* → **Continue with wallet** (approve +
+sign "Sign in with Solana": the wallet *is* the account) → *Join your class* with code **`DEMO01`** → take the viva →
+pass (≥ the pass mark) → **Claim 5 USDC** (devnet test-USDC) → *Verify credential*. Teachers: *Teacher* → Continue
+with wallet → register a school or join one with a teacher code → create a class → set a viva from links or notes.
 
 ---
+
+## What each person can do
+
+| Student | Teacher | School admin |
+|---|---|---|
+| Sign in with their wallet, join classes with a code, switch between classes | Sign in with their wallet, join a school (teacher code) or register one | Register the school, share the teacher code, remove staff |
+| Take a 5-minute voice viva, see score + feedback | Build a viva from links or pasted notes (Firecrawl + AI marking guide), publish it with a USDC pool | See school totals: teachers, classes, students, vivas passed, recent results |
+| Claim USDC, collect soulbound badges + VIVA points, send points | Manage several classes, set due dates and class events | Also teach their own classes |
+| Live class chat + private "Ask teacher", schedule with phone reminders | Results per class, review flags, class chat + student questions inbox | Searchable list of every class in the school |
+
+**Demo mode** (Welcome → *Demo*) shows all three views on sample data, so anyone can explore without a wallet.
 
 ## What's live (devnet)
 
@@ -137,10 +152,12 @@ Viva is built on the **official Solana Mobile template** `expo-web3js-minimal` (
 `MobileWalletProvider` + `useMobileWallet()` from `@wallet-ui/react-native-web3js`, its `react-native-quick-crypto`
 polyfill and Metro config (`src/components/app-providers.tsx`, `src/constants/app-config.ts`, `polyfill.js`).
 It works with any **Mobile Wallet Adapter** wallet (Seeker's wallet, Phantom, Solflare):
-- **Connect + link**: `authorize` on the Welcome screen, then `signMessages` proves ownership to `link-wallet`.
+- **Sign in with Solana**: the wallet signs a SIWS message via MWA and **Supabase Web3 auth** creates/opens the
+  account for that address. No email or password for students, teachers or admins.
 - **Claim**: the student signs `claim_reward` with `signAndSendTransactions`.
 - **Send points**: Token-2022 `transfer_checked` to a classmate from the Wallet screen.
-Private keys never touch the app. Built as an Android dev build with EAS.
+- **Reminders**: local phone notifications (`expo-notifications`) before a viva closes or a class event starts.
+Private keys never touch the app. Built with EAS (dev build + installable preview APK).
 
 ### ElevenLabs
 A private **ElevenLabs Agent** is the examiner (`agent/examiner-prompt.md`). `start-viva` gets a single-use
@@ -159,10 +176,13 @@ the voice agent's prompt. Teachers don't have to write any questions.
 ### Supabase
 - **Postgres + Row Level Security** for schools, classes, vivas, attempts, messages (`supabase/schema.sql`,
   `phase1-4.sql`), plus triggers so teachers can't edit transcripts/hashes and students can't change their wallet.
-- **Auth**: anonymous sign-in for students (join with class code `DEMO01`), email for teachers.
+- **Auth**: **Web3 (Sign in with Solana)** for everyone; anonymous accounts only for students without a wallet.
+- **Onboarding RPCs** (`phase5.sql`, `phase6.sql`): `register_school` (→ teacher code), `join_school`, `create_class`,
+  `join_class`, admin-only `school_dashboard()` and `remove_staff()` (security definer, role-checked).
 - **8 Edge Functions** (Deno), holding every secret: `start-viva`, `finish-viva`, `grade-viva`, `crawl-material`,
   `publish-viva`, `link-wallet`, `verify-result`, `leaderboard`.
-- **Realtime**: live class chat with a private "Ask teacher" thread (RLS decides who receives what).
+- **Realtime**: live class chat per class + private "Ask teacher" threads; teachers answer them from their own chat
+  inbox (RLS decides who receives what).
 
 ### Best Agentic App
 Two cooperating agents: the **ElevenLabs examiner** adapts live (harder follow-ups after strong answers, simpler ones
@@ -212,11 +232,10 @@ agent/              ElevenLabs examiner prompt + settings
 
 ## Honest limitations (hackathon scope)
 - **Devnet only**, with our own 6-decimal test-USDC token as the reward (swap the mint for real USDC on mainnet).
-- Teachers sign in with email, so **the server publishes vivas on-chain for them** from a school treasury it holds
-  (its key is an approved teacher of the school). The program already supports teachers signing `create_viva` /
-  `fund_viva` from their own wallets.
-- The **School admin** screen is a design mock; the demo school was registered with `register_school` by script.
-- One demo school and class; students are anonymous accounts named in the app.
+- **The server publishes vivas on-chain** under the Viva platform school from a treasury it holds (its key is an
+  approved teacher of that school). The program already supports schools registering with their own admin wallet and
+  teachers signing `create_viva` / `fund_viva` themselves; wiring every new school on-chain is next.
+- Reminders may arrive a minute or two late (Android "best effort" alarms, no exact-alarm permission requested).
 - Grading uses an NVIDIA-hosted model (free tier), so long transcripts can take up to a minute.
 
 ## License
