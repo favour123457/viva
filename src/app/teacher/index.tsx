@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
+import { DemoBanner } from '@/components/DemoBanner';
 import { ClassSwitcher } from '@/components/ClassSwitcher';
 import { TeacherGate } from '@/components/TeacherGate';
 import { Avatar, Button, Card, Pill, Row, Screen, Txt, type IconName } from '@/components/ui';
+import { demoTeacher } from '@/data/mock';
 import { loadStaffState, type StaffState } from '@/lib/api';
 import { initialsOf } from '@/lib/student';
 import { hasSupabase, supabase } from '@/lib/supabase';
@@ -15,18 +17,9 @@ import { colors } from '@/theme';
 
 /** Teacher home: pick a class, share its code, see its vivas, jump to the other teacher screens. */
 export default function TeacherHome() {
-  if (!hasSupabase) {
-    // demo mode: the original teacher screens work on sample data
-    return (
-      <Screen>
-        <Txt size={24} weight="extrabold">Teacher</Txt>
-        <Button title="Set a new viva" onPress={() => router.push('/teacher/create')} />
-        <Button title="Class results" variant="outline" onPress={() => router.push('/teacher/class')} />
-      </Screen>
-    );
-  }
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav variant="teacher" />}>
+      <DemoBanner />
       <TeacherGate>
         <Dashboard />
       </TeacherGate>
@@ -43,6 +36,7 @@ function Dashboard() {
   useEffect(() => {
     loadStaffState().then(async (s) => {
       if (!s) return;
+      if (!hasSupabase) return setMe({ ...s, schoolName: demoTeacher.school });
       const { data } = s.schoolId ? await supabase.from('schools').select('name').eq('id', s.schoolId).maybeSingle() : { data: null };
       setMe({ ...s, schoolName: data?.name ?? null });
     });

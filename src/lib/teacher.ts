@@ -6,11 +6,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
-import { supabase } from '@/lib/supabase';
+import { demoClasses, demoEvents, demoVivas } from '@/data/mock';
+import { hasSupabase, supabase } from '@/lib/supabase';
 
 export type TeacherClassItem = { id: string; name: string; code: string; members: number };
 
 export async function loadTeacherClasses(): Promise<TeacherClassItem[]> {
+  if (!hasSupabase) return demoClasses;
   const uid = (await supabase.auth.getUser()).data.user?.id;
   if (!uid) return [];
   const { data, error } = await supabase.from('classes').select('id, name, join_code').eq('teacher_id', uid).order('created_at');
@@ -91,6 +93,7 @@ export type ClassViva = {
 };
 
 export async function loadClassVivas(classId: string): Promise<ClassViva[]> {
+  if (!hasSupabase) return demoVivas[classId] ?? [];
   const { data, error } = await supabase
     .from('vivas')
     .select('id, title, published, due_at, minutes, pass_mark, reward_usdc')
@@ -109,6 +112,10 @@ export async function loadClassVivas(classId: string): Promise<ClassViva[]> {
 }
 
 export async function setVivaDue(vivaId: string, dueAt: Date | null) {
+  if (!hasSupabase) {
+    for (const list of Object.values(demoVivas)) for (const v of list) if (v.id === vivaId) v.dueAt = dueAt ? dueAt.toISOString() : null;
+    return;
+  }
   const { error } = await supabase.from('vivas').update({ due_at: dueAt ? dueAt.toISOString() : null }).eq('id', vivaId);
   if (error) throw new Error(error.message);
 }
@@ -116,6 +123,7 @@ export async function setVivaDue(vivaId: string, dueAt: Date | null) {
 export type ClassEvent = { id: string; title: string; kind: string; startsAt: string };
 
 export async function loadClassEvents(classId: string): Promise<ClassEvent[]> {
+  if (!hasSupabase) return demoEvents[classId] ?? [];
   const { data, error } = await supabase
     .from('events')
     .select('id, title, kind, starts_at')
@@ -127,11 +135,19 @@ export async function loadClassEvents(classId: string): Promise<ClassEvent[]> {
 }
 
 export async function addClassEvent(classId: string, title: string, kind: string, startsAt: Date) {
+  if (!hasSupabase) {
+    (demoEvents[classId] ??= []).push({ id: `demo-e${Date.now()}`, title: title.trim(), kind, startsAt: startsAt.toISOString() });
+    return;
+  }
   const { error } = await supabase.from('events').insert({ class_id: classId, title: title.trim(), kind, starts_at: startsAt.toISOString() });
   if (error) throw new Error(error.message);
 }
 
 export async function deleteClassEvent(id: string) {
+  if (!hasSupabase) {
+    for (const k of Object.keys(demoEvents)) demoEvents[k] = demoEvents[k].filter((e) => e.id !== id);
+    return;
+  }
   const { error } = await supabase.from('events').delete().eq('id', id);
   if (error) throw new Error(error.message);
 }

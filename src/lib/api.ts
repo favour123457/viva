@@ -1,7 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 
 import { getStudent } from '@/lib/student';
-import { supabase } from '@/lib/supabase';
+import { hasSupabase, supabase } from '@/lib/supabase';
 
 /**
  * Make sure there's a signed-in student in a class: an anonymous Supabase account (no email needed) that joins
@@ -75,6 +75,10 @@ export type StaffState = {
 
 /** Where a signed-in staff member is in onboarding (null = not signed in with an email account). */
 export async function loadStaffState(): Promise<StaffState | null> {
+  if (!hasSupabase) {
+    const { demoTeacher, demoClasses } = await import('@/data/mock');
+    return { userId: 'demo', email: '', name: demoTeacher.name, role: demoTeacher.role, schoolId: 'demo-school', classCount: demoClasses.length, wallet: null };
+  }
   const { data } = await supabase.auth.getUser();
   const user = data.user;
   if (!user || user.is_anonymous) return null;

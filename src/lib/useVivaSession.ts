@@ -97,18 +97,28 @@ function useMockVivaSession({ totalQuestions = 5, seconds = 300 }: VivaOptions =
 export const hasVoiceNative = NativeModules?.WebRTCModule != null;
 
 /** Why we're in mock mode (null = real exam). The live screen shows it as a banner. */
-export const mockReason: string | null = !hasSupabase
-  ? 'Demo mode: add your Supabase keys to .env for a real examiner.'
-  : !hasVoiceNative
-    ? 'Demo mode: this app has no voice support. Open the Viva development build, not Expo Go.'
-    : null;
-export const isMockSession = mockReason !== null;
+export const mockReason = (): string | null =>
+  !hasSupabase
+    ? 'Demo mode: a simulated examiner with sample questions.'
+    : !hasVoiceNative
+      ? 'Demo mode: this app has no voice support. Open the Viva development build, not Expo Go.'
+      : null;
+export const isMockSession = () => mockReason() !== null;
 
-/** Decided once at startup, so React always sees the same hooks in the same order. */
-export const useVivaSession: (options?: VivaOptions) => VivaSession = isMockSession
-  ? useMockVivaSession
-  : // eslint-disable-next-line @typescript-eslint/no-require-imports
-    require('./useRealVivaSession').useRealVivaSession;
+// The real hook is only loaded when the voice native module exists (importing it crashes otherwise).
+const useReal: ((options?: VivaOptions) => VivaSession) | null = hasVoiceNative
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('./useRealVivaSession').useRealVivaSession
+  : null;
+
+/**
+ * Real or simulated exam. The choice can't change while the exam screen is open (demo mode is only switched on the
+ * Welcome screen), so React still sees the same hooks in the same order.
+ */
+export function useVivaSession(options?: VivaOptions): VivaSession {
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  return useReal && !isMockSession() ? useReal(options) : useMockVivaSession(options);
+}
 
 export const formatClock = (s: number) =>
   `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;

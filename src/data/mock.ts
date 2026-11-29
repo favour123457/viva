@@ -131,3 +131,54 @@ export const permissions: { action: string; admin: string; teacher: string; stud
   { action: 'Override scores', admin: 'No', teacher: 'Yes', student: 'No' },
   { action: 'Take vivas', admin: 'No', teacher: 'No', student: 'Yes' },
 ];
+
+// ---------- teacher demo data (demo mode) ----------
+
+export const demoTeacher = { name: 'Mrs Bello', role: 'admin' as const, school: 'Greenfield College' };
+
+export const demoClasses = [
+  { id: 'demo-c1', name: 'SS2 Gold · Biology', code: 'DEMO01', members: 32 },
+  { id: 'demo-c2', name: 'SS3 Blue · Chemistry', code: 'CHEM3B', members: 28 },
+  { id: 'demo-c3', name: 'JSS3 · Basic Science', code: 'BSC303', members: 41 },
+];
+
+const inDays = (d: number, h: number) => {
+  const t = new Date();
+  t.setDate(t.getDate() + d);
+  t.setHours(h, 0, 0, 0);
+  return t.toISOString();
+};
+
+export const demoVivas: Record<string, { id: string; title: string; published: boolean; dueAt: string | null; minutes: number; passMark: number; rewardUsdc: number }[]> = {
+  'demo-c1': [
+    { id: 'demo-v1', title: 'Biology 201 · Cellular respiration', published: true, dueAt: inDays(1, 18), minutes: 5, passMark: 70, rewardUsdc: 5 },
+    { id: 'demo-v2', title: 'Biology · Photosynthesis', published: false, dueAt: null, minutes: 5, passMark: 70, rewardUsdc: 0 },
+  ],
+  'demo-c2': [{ id: 'demo-v3', title: 'Chemistry · Ionic bonding', published: true, dueAt: inDays(3, 14), minutes: 4, passMark: 60, rewardUsdc: 3 }],
+  'demo-c3': [],
+};
+
+export const demoEvents: Record<string, { id: string; title: string; kind: string; startsAt: string }[]> = {
+  'demo-c1': [
+    { id: 'demo-e1', title: 'Revision class: Krebs cycle', kind: 'class', startsAt: inDays(1, 10) },
+    { id: 'demo-e2', title: 'Study group before the viva', kind: 'study_group', startsAt: inDays(1, 16) },
+  ],
+  'demo-c2': [{ id: 'demo-e3', title: 'Lab practical', kind: 'class', startsAt: inDays(2, 9) }],
+  'demo-c3': [],
+};
+
+export const demoTeacherChat = {
+  classMessages: [
+    { id: 'tc1', type: 'msg' as const, from: 'Tunde', initials: 'TA', role: 'student' as const, text: 'Is the viva open on weekends?' },
+    { id: 'tc2', type: 'msg' as const, from: 'You', initials: 'MB', role: 'me' as const, text: 'Yes, it’s open until Friday 6pm. Revise the Krebs cycle!' },
+    { id: 'tc3', type: 'msg' as const, from: 'Chioma', initials: 'CE', role: 'student' as const, text: 'Thank you ma 🙏' },
+  ],
+  threads: [
+    { studentId: 'demo-s1', name: 'Ada Okafor', last: 'Can I retake if my network drops?', count: 2, lastAt: inDays(0, 9) },
+    { studentId: 'demo-s2', name: 'David Eze', last: 'What does “final electron acceptor” mean?', count: 1, lastAt: inDays(0, 8) },
+  ],
+  thread: [
+    { id: 'th1', type: 'msg' as const, from: 'Ada Okafor', initials: 'AO', role: 'student' as const, text: 'Can I retake if my network drops?' },
+    { id: 'th2', type: 'msg' as const, from: 'You', initials: 'MB', role: 'me' as const, text: 'Yes: if the examiner can’t start, it doesn’t count. Just try again.' },
+  ],
+};

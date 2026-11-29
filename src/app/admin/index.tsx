@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, View } from 'react-native';
 
+import { DemoBanner } from '@/components/DemoBanner';
 import { CodeBox, TeacherGate } from '@/components/TeacherGate';
 import { Avatar, Button, Card, Header, Pill, Row, Screen, Txt } from '@/components/ui';
 import { permissions, school, staff } from '@/data/mock';
@@ -240,6 +241,7 @@ function Permissions() {
 function MockAdmin() {
   return (
     <Screen>
+      <DemoBanner />
       <Header title={school.name} subtitle="Registered school · on Solana" subtitleColor={colors.success} onBack={() => router.replace('/')} />
 
       <Card tone="highlight" style={{ gap: 12 }}>

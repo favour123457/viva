@@ -6,18 +6,19 @@ import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstan
 import { Orb } from '@/components/Orb';
 import { Button, Card, IconButton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { nextViva } from '@/data/mock';
-import { formatClock, isMockSession, mockReason, useVivaSession } from '@/lib/useVivaSession';
+import { formatClock, hasVoiceNative, isMockSession, mockReason, useVivaSession } from '@/lib/useVivaSession';
 import { hasSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 
 // The ElevenLabs hooks need this provider above them. Loaded lazily: importing the SDK
 // crashes if the WebRTC native module is missing (Expo Go), so mock mode never touches it.
-const Provider: ComponentType<{ children: ReactNode }> = isMockSession
-  ? Fragment
-  : // eslint-disable-next-line @typescript-eslint/no-require-imports
-    require('@elevenlabs/react-native').ConversationProvider;
+const RealProvider: ComponentType<{ children: ReactNode }> | null = hasVoiceNative
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('@elevenlabs/react-native').ConversationProvider
+  : null;
 
 export default function VivaLiveScreen() {
+  const Provider = !isMockSession() && RealProvider ? RealProvider : Fragment;
   return (
     <Provider>
       <VivaLive />
@@ -101,10 +102,10 @@ function VivaLive() {
         </Row>
       </View>
 
-      {mockReason ? (
+      {mockReason() ? (
         <View style={styles.banner}>
           <Ionicons name="information-circle-outline" size={18} color={colors.gold} />
-          <Txt size={13} color={colors.gold} style={{ flex: 1 }}>{mockReason}</Txt>
+          <Txt size={13} color={colors.gold} style={{ flex: 1 }}>{mockReason()}</Txt>
         </View>
       ) : null}
 

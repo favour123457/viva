@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BottomNav, NAV_SPACE } from '@/components/BottomNav';
+import { DemoBanner } from '@/components/DemoBanner';
 import { Avatar, Button, Card, IconButton, Pill, ProgressBar, Row, Screen, Txt, type IconName } from '@/components/ui';
 import { me, nextViva } from '@/data/mock';
 import { useStudent, useStudentClasses } from '@/lib/student';
@@ -72,6 +73,7 @@ export default function StudentHome() {
       })();
   return (
     <Screen bottomInset={NAV_SPACE} footer={<BottomNav />}>
+      <DemoBanner />
       <Row>
         <Avatar initials={student.initials} size={46} bg="#3B1D7A" ring={colors.primaryBright} />
         <View style={{ flex: 1 }}>

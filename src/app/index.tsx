@@ -11,24 +11,27 @@ import { ensureStudent } from '@/lib/api';
 import { shortAddress } from '@/lib/solana';
 import { hasSeenOnboarding } from '@/lib/onboarding';
 import { getStudent } from '@/lib/student';
-import { hasSupabase } from '@/lib/supabase';
+import { hasSupabase, setDemoMode } from '@/lib/supabase';
 import { connectWallet, getSavedWallet, hasWalletNative, linkSignedInWallet, sessionWallet, signInWithWallet } from '@/lib/wallet';
 import { colors } from '@/theme';
 
-const roles: { id: Role; title: string; sub: string; icon: IconName; href: Href }[] = [
+type Choice = Role | 'demo';
+const roles: { id: Choice; title: string; sub: string; icon: IconName; href: Href }[] = [
   { id: 'student', title: 'Student', sub: 'Take vivas, earn points & badges', icon: 'school-outline', href: '/student/home' },
   { id: 'teacher', title: 'Teacher', sub: 'Set vivas from your course material', icon: 'easel-outline', href: '/teacher' },
   { id: 'admin', title: 'School admin', sub: 'Register your school, manage staff', icon: 'business-outline', href: '/admin' },
+  { id: 'demo', title: 'Demo', sub: 'Explore the full app with sample data, no wallet', icon: 'play-circle-outline', href: '/student/home' },
 ];
 
 export default function Welcome() {
-  const [role, setRole] = useState<Role>('student');
+  const [role, setRole] = useState<Choice>('student');
   const selected = roles.find((r) => r.id === role)!;
 
   const [busy, setBusy] = useState(false);
   const mobileWallet = useMobileWallet();
   const [wallet, setWallet] = useState<string | null>(null);
   useEffect(() => {
+    setDemoMode(false); // back on Welcome = the real app (pick Demo again to explore)
     getSavedWallet().then((w) => setWallet(w?.address ?? null));
     // first time on this phone: the welcome slideshow
     hasSeenOnboarding().then((seen) => {
@@ -44,6 +47,10 @@ export default function Welcome() {
   // "Sign in with Solana" message; Supabase checks it and opens (or creates) this wallet's Viva account.
   // Students then join their class once, and the server records their exam results under this wallet.
   const connect = async () => {
+    if (role === 'demo') {
+      setDemoMode(true);
+      return router.replace('/student/home');
+    }
     if (!hasWalletNative) return go(); // Expo Go / older APK: carry on in demo mode
     if (!hasSupabase) {
       // demo mode (no backend): just show the wallet connection
@@ -126,8 +133,8 @@ export default function Welcome() {
 
       <View style={{ marginTop: 'auto', gap: 12 }}>
         <Button
-          title={busy ? 'Opening your wallet…' : wallet ? 'Continue with wallet' : 'Connect Solana wallet'}
-          icon="wallet-outline"
+          title={role === 'demo' ? 'Explore the demo' : busy ? 'Opening your wallet…' : wallet ? 'Continue with wallet' : 'Connect Solana wallet'}
+          icon={role === 'demo' ? 'play-outline' : 'wallet-outline'}
           height={56}
           disabled={busy}
           onPress={connect}

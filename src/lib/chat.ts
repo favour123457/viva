@@ -7,9 +7,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ChatMessage } from '@/data/mock';
+import { demoTeacherChat, type ChatMessage } from '@/data/mock';
 import { ensureStudent } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
+import { hasSupabase, supabase } from '@/lib/supabase';
 
 type Row = { id: string; sender_id: string; recipient_id: string | null; body: string; created_at: string };
 type Person = { name: string; role: string };
@@ -157,6 +157,8 @@ export type Thread = { studentId: string; name: string; last: string; count: num
  * Live via Realtime. Replies to a student go as a private message (recipient = that student).
  */
 export function useTeacherChat(classId: string | null) {
+  // demo mode: a sample conversation (hooks below still run in the same order)
+  const demo = !hasSupabase;
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
@@ -252,5 +254,14 @@ export function useTeacherChat(classId: string | null) {
     if (data) setRows((cur) => (cur.some((x) => x.id === data.id) ? cur : [...cur, data as Row]));
   };
 
+  if (demo) {
+    return {
+      classMessages: demoTeacherChat.classMessages as ChatMessage[],
+      threads: demoTeacherChat.threads,
+      threadMessages: () => demoTeacherChat.thread as ChatMessage[],
+      send: async () => {},
+      error: null,
+    };
+  }
   return { classMessages, threads, threadMessages, send, error };
 }

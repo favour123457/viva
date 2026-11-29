@@ -16,13 +16,9 @@ export default function TeacherClasses() {
   return (
     <Screen>
       <Header title="Classes" subtitle="Tap a class to work on it" />
-      {hasSupabase ? (
-        <TeacherGate requireClass={false}>
-          <Body />
-        </TeacherGate>
-      ) : (
-        <Txt color={colors.textSoft}>Demo mode: SS2 Gold · Biology.</Txt>
-      )}
+      <TeacherGate requireClass={false}>
+        <Body />
+      </TeacherGate>
     </Screen>
   );
 }
@@ -31,7 +27,7 @@ function Body() {
   const { classes, current, select, reload } = useTeacherClasses();
   const [school, setSchool] = useState<SchoolOverview | null>(null);
   useEffect(() => {
-    loadSchoolOverview().then(setSchool, () => setSchool(null)); // null for teachers who aren't the admin
+    if (hasSupabase) loadSchoolOverview().then(setSchool, () => setSchool(null)); // null for teachers who aren't the admin
   }, []);
 
   if (!classes) return <ActivityIndicator color={colors.primarySoft} style={{ marginTop: 30 }} />;
