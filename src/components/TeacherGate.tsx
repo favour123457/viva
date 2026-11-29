@@ -13,6 +13,7 @@ import {
   type StaffState,
 } from '@/lib/api';
 import { hasSupabase } from '@/lib/supabase';
+import { shortAddress } from '@/lib/solana';
 import { hasWalletNative, signInWithWallet } from '@/lib/wallet';
 import { colors, fonts } from '@/theme';
 
@@ -174,6 +175,11 @@ function SchoolCard({ staff, onDone }: { staff: StaffState | null; onDone: () =>
           {mode === 'join' ? 'My school isn’t on Viva yet → register it' : 'I have a teacher code → join my school'}
         </Txt>
       </Pressable>
+      {staff?.wallet ? (
+        <Txt size={12} color={colors.muted} style={{ textAlign: 'center' }}>
+          Signed in with wallet {shortAddress(staff.wallet)}. Already set up with another wallet? Switch account in your wallet app, then sign out.
+        </Txt>
+      ) : null}
       <SignOutLink onDone={onDone} />
     </Card>
   );
@@ -218,6 +224,7 @@ function SignedInBar({ staff, onSignOut }: { staff: StaffState; onSignOut: () =>
     <Row style={{ justifyContent: 'space-between' }}>
       <Txt size={12} color={colors.muted} numberOfLines={1} style={{ flex: 1 }}>
         {staff.name ?? staff.email} · {staff.role === 'admin' ? 'School admin' : 'Teacher'}
+        {staff.wallet ? ` · ${shortAddress(staff.wallet)}` : ''}
       </Txt>
       <SignOutLink onDone={onSignOut} />
     </Row>

@@ -70,6 +70,7 @@ export type StaffState = {
   role: 'student' | 'teacher' | 'admin' | null;
   schoolId: string | null;
   classCount: number;
+  wallet: string | null; // the Solana wallet this account signed in with
 };
 
 /** Where a signed-in staff member is in onboarding (null = not signed in with an email account). */
@@ -86,6 +87,11 @@ export async function loadStaffState(): Promise<StaffState | null> {
     role: profile?.role ?? null,
     schoolId: profile?.school_id ?? null,
     classCount: count ?? 0,
+    wallet:
+      (user.identities ?? [])
+        .filter((i) => i.provider === 'web3')
+        .map((i) => JSON.stringify(i.identity_data ?? {}).match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0])
+        .find(Boolean) ?? null,
   };
 }
 
